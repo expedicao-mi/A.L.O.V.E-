@@ -680,6 +680,9 @@ df_dash, df_qual, df_alertas, df_cache, df_status_virada, df_balanco_dest, df_ba
 cache_dict = {str(row.iloc[0]).strip(): str(row.iloc[1]).strip() for _, row in df_cache.iterrows()} if not df_cache.empty else {}
 dados_segregados = parse_robusto(cache_dict.get("dados_segregados", "{}"))
 
+_aviso_manut_raw = str(cache_dict.get("aviso_manutencao_sap", "")).strip()
+aviso_manutencao_sap = "" if _aviso_manut_raw.lower() in ("", "nan", "none", "null", "-") else _aviso_manut_raw
+
 # ==============================================================================
 # ⚙️ PROCESSAMENTO: DASHBOARD & PREVISÕES
 # ==============================================================================
@@ -1100,6 +1103,28 @@ html_fab_topo = f"""
 </div>
 """
 render_html(html_fab_topo)
+
+# 1.8 Banner de Parada Sistêmica do SAP (Exibido apenas quando Cache_Painel A10:B10 estiver preenchido)
+if aviso_manutencao_sap:
+    aviso_limpo_mob = re.sub(r'^[⚠️🚨🛠️\s]+', '', aviso_manutencao_sap).strip()
+    partes_aviso = aviso_limpo_mob.split("—", 1)
+    tit_manut = partes_aviso[0].strip()
+    sub_manut = partes_aviso[1].strip() if len(partes_aviso) > 1 else "Alguns dados exibidos podem não refletir a realidade."
+    html_banner_manut = f"""
+    <div style="margin-bottom:12px; background:linear-gradient(135deg, rgba(255, 193, 7, 0.22) 0%, rgba(230, 126, 34, 0.16) 50%, #1a1205 100%); border:2px solid #FFD600; border-left:6px solid #FF9F1C; border-radius:14px; padding:13px 14px; box-shadow:0 0 18px rgba(255, 214, 0, 0.28);">
+        <div style="display:flex; align-items:flex-start; gap:11px;">
+            <div style="width:38px; height:38px; border-radius:10px; background:rgba(255, 214, 0, 0.18); border:1.5px solid #FFD600; display:flex; align-items:center; justify-content:center; font-size:1.3rem; flex-shrink:0;">🛠️</div>
+            <div style="flex:1; min-width:0;">
+                <div style="color:#FFD600; font-size:0.70rem; font-weight:900; letter-spacing:0.8px; text-transform:uppercase;">Aviso de Parada Sistêmica</div>
+                <div style="color:#FFFFFF; font-size:0.88rem; font-weight:900; line-height:1.25; margin-top:3px;">{html_lib.escape(tit_manut)}</div>
+                <div style="color:#FDE68A; font-size:0.74rem; font-weight:600; line-height:1.3; margin-top:4px;">{html_lib.escape(sub_manut)}</div>
+            </div>
+        </div>
+    </div>
+    """
+    render_html(html_banner_manut)
+
+# 2. Faixa Fina Expansível de Clima com Pílulas (Por Horário vs Por Dia)
 
 # 2. Faixa Fina Expansível de Clima com Pílulas (Por Horário vs Por Dia)
 html_clima_barra = f"""
