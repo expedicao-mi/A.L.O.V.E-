@@ -497,28 +497,21 @@ if not st.session_state.mobile_autenticado and token_url:
         st.query_params.clear()
         st.rerun()
 
-# 2. Se não autenticado, tenta resgatar token do aparelho ou exige login
+# 2. Se não autenticado, tenta resgatar token local (acesso direto) ou exibe tela de login
 if not st.session_state.mobile_autenticado:
     components.html("""
     <script>
     (function() {
         try {
-            const tk = window.localStorage.getItem('alove_mobile_auth_tk');
-            const urlAtual = new URL(window.parent.location.href);
-            if (tk && !urlAtual.searchParams.get('auth_tk') && !urlAtual.searchParams.get('logout')) {
-                urlAtual.searchParams.set('auth_tk', tk);
-                window.parent.location.replace(urlAtual.toString());
-            }
-        } catch (e) {
-            try {
-                const tkFallback = window.localStorage.getItem('alove_mobile_auth_tk');
-                const urlFrame = new URL(window.location.href);
-                if (tkFallback && !urlFrame.searchParams.get('auth_tk') && !urlFrame.searchParams.get('logout')) {
-                    urlFrame.searchParams.set('auth_tk', tkFallback);
-                    window.location.replace(urlFrame.toString());
+            if (window.top === window.parent) {
+                const tk = window.localStorage.getItem('alove_mobile_auth_tk');
+                const urlAtual = new URL(window.parent.location.href);
+                if (tk && !urlAtual.searchParams.get('auth_tk') && !urlAtual.searchParams.get('logout')) {
+                    urlAtual.searchParams.set('auth_tk', tk);
+                    window.parent.location.replace(urlAtual.toString());
                 }
-            } catch (err) {}
-        }
+            }
+        } catch (e) {}
     })();
     </script>
     """, height=0)
@@ -607,17 +600,21 @@ if not st.session_state.mobile_autenticado:
     """)
     st.stop()
 
-# 3. Grava token permanente no aparelho após o primeiro login
+# 3. Grava token permanente no aparelho (via postMessage para GitHub Pages + fallback local)
 if st.session_state.get("salvar_tk_local"):
     tk_gravar = st.session_state.pop("salvar_tk_local")
     components.html(f"""
     <script>
-    try {{
-        window.localStorage.setItem('alove_mobile_auth_tk', {json.dumps(tk_gravar)});
-        const urlLimpa = new URL(window.parent.location.href);
-        urlLimpa.searchParams.delete('logout');
-        window.parent.history.replaceState(null, '', urlLimpa.toString());
-    }} catch (e) {{}}
+    (function() {{
+        const tk = {json.dumps(tk_gravar)};
+        try {{ window.localStorage.setItem('alove_mobile_auth_tk', tk); }} catch (e) {{}}
+        try {{ window.top.postMessage({{ type: 'ALOVE_SAVE_TOKEN', token: tk }}, '*'); }} catch (e) {{}}
+        try {{
+            const urlLimpa = new URL(window.parent.location.href);
+            urlLimpa.searchParams.delete('logout');
+            window.parent.history.replaceState(null, '', urlLimpa.toString());
+        }} catch (e) {{}}
+    }})();
     </script>
     """, height=0)
 
@@ -4712,14 +4709,17 @@ if st.query_params.get("logout") == "1":
     st.query_params.clear()
     components.html("""
     <script>
-    try {
-        window.localStorage.removeItem('alove_mobile_auth_tk');
-        window.parent.location.replace(window.parent.location.pathname);
-    } catch (e) {
-        try {
-            window.location.replace(window.location.pathname);
-        } catch (err) {}
-    }
+    (function() {
+        try { window.localStorage.removeItem('alove_mobile_auth_tk'); } catch (e) {}
+        try { window.top.postMessage({ type: 'ALOVE_CLEAR_TOKEN' }, '*'); } catch (e) {}
+        setTimeout(function() {
+            try {
+                window.parent.location.replace(window.parent.location.pathname);
+            } catch (e) {
+                try { window.location.replace(window.location.pathname); } catch (err) {}
+            }
+        }, 120);
+    })();
     </script>
     """, height=0)
     st.stop()
