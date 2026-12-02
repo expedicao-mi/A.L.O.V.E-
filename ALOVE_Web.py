@@ -65,6 +65,26 @@ def safe_to_numeric(val):
         return 0.0
 
 
+def parse_num_ptbr(v):
+    if v is None or pd.isna(v):
+        return 0.0
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = re.sub(r'[^\d,\.\-]', '', str(v).strip())
+    if not s or s in ["-", "."]:
+        return 0.0
+    if "," in s and "." in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif "," in s:
+        s = s.replace(",", ".")
+    elif "." in s and len(s.split(".")[-1]) == 3:
+        s = s.replace(".", "")
+    try:
+        return float(s)
+    except Exception:
+        return 0.0
+
+
 def esc(x):
     return html_lib.escape(str(x))
 
@@ -92,9 +112,11 @@ def _carregar_csv_publico_flexivel(worksheet_name: str, coluna_chave: str = "DES
         "FC_VEIC", "FC_TON", "TR_VEIC", "TR_TON", "TOTAL_VEIC", "TOTAL_TON",
         "META_DIA_T", "EXPEDIDO_ZLE_T", "SALDO_A_EXPEDIR_T", "ATINGIMENTO_%", "STATUS",
         "PLACA", "PESO", "TONELADAS", "MOTORISTA", "ETAPA_ATUAL", "TEMPO_RETIDO",
-        "EQUIPAMENTO", "TAG", "TIPO", "TIPO_EQUIPAMENTO", "STATUS_DISPONIBILIDADE",
-        "STATUS_OPERACIONAL", "STATUS_OPERACAO", "DISPONIBILIDADE", "ATUALIZADO_EM",
-        "HORIMETRO", "HORIMETRO_ATUAL", "ALERTA_PREVENTIVA", "ALERTA_INSPECAO", "META_PREVENTIVA",
+        "EQUIPAMENTO", "TAG", "TAG_ORIGINAL", "TIPO", "TIPO_EQUIPAMENTO", "STATUS_DISPONIBILIDADE",
+        "STATUS_OPERACIONAL", "STATUS_OPERACAO", "DISPONIBILIDADE", "ATUALIZADO_EM", "ULTIMA_ATUALIZACAO",
+        "HORIMETRO", "HORIMETRO_ATUAL", "META_PREVENTIVA", "SALDO_PREVENTIVA", "ALERTA_PREVENTIVA",
+        "TIPO_PREVENTIVA", "OM_PREVENTIVA", "META_INSPECAO_125H", "SALDO_INSPECAO_125H",
+        "ALERTA_INSPECAO_125H", "ALERTA_INSPECAO", "TIPO_INSPECAO", "OM_INSPECAO",
         "PERIODO", "POSTO_OFICIAL", "STATUS_ESCALA", "FLUXO", "PARAMETRO", "VALOR", "DATA",
         "MAQUINA", "LINHA", "STATUS_LINHA", "PRODUCAO_T", "DATA_HORA"
     ]
@@ -240,42 +262,6 @@ def carregar_prancheta_direto():
             return pd.DataFrame()
 
 
-@st.cache_data(ttl=45)
-def carregar_ultimos_logs_core(qtd_linhas=80):
-    try:
-        import os
-        cliente = None
-        if hasattr(st, "secrets") and "gcp_service_account" in st.secrets:
-            cliente = gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
-        elif os.path.exists("credentials.json"):
-            cliente = gspread.service_account(filename="credentials.json")
-
-        if cliente is not None:
-            aba = cliente.open_by_key(SHEET_ID).worksheet("Live_Logs_Core")
-            total_linhas = len(aba.col_values(1))
-            if total_linhas > 1:
-                linha_inicio = max(2, total_linhas - qtd_linhas)
-                valores = aba.get_values(f"A{linha_inicio}:C{total_linhas}")
-                df = pd.DataFrame(valores, columns=["DATA_HORA", "MODULO", "EVENTO"])
-                return df.iloc[::-1].reset_index(drop=True)
-    except Exception:
-        pass
-
-    try:
-        sheet_encoded = urllib.parse.quote("Live_Logs_Core")
-        url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={sheet_encoded}"
-        df_csv = pd.read_csv(url, header=None, dtype=str, on_bad_lines="skip").dropna(how="all")
-        if not df_csv.empty and df_csv.shape[1] >= 3:
-            df_csv = df_csv.iloc[:, :3].copy()
-            df_csv.columns = ["DATA_HORA", "MODULO", "EVENTO"]
-            if "DATA_HORA" in norm_txt(df_csv.iloc[0]["DATA_HORA"]):
-                df_csv = df_csv.iloc[1:]
-            return df_csv.tail(qtd_linhas).iloc[::-1].reset_index(drop=True)
-    except Exception:
-        pass
-    return pd.DataFrame(columns=["DATA_HORA", "MODULO", "EVENTO"])
-
-
 @st.cache_data(ttl=60)
 def carregar_csv_expedicao():
     try:
@@ -360,7 +346,9 @@ def carregar_dados_otimizados():
     d_disp_eq, h_disp_eq = carregar_tabela_cega("Disponibilidade_Equipamentos", "EQUIPAMENTO")
     if d_disp_eq.empty:
         d_disp_eq = carregar_dados_nuvem("Disponibilidade_Equipamentos", cabecalho=0)
-    d_prev, h_prev = carregar_tabela_cega("Preventiva_Inspecao", "TAG")
+    d_prev, h_prev = carregar_tabela_cega("Preventiva_Inspecao_Frota", "TAG")
+    if d_prev.empty:
+        d_prev, h_prev = carregar_tabela_cega("Preventiva_Inspecao", "TAG")
     d_rod, _ = carregar_tabela_cega("Rodizio_Frota", "EQUIPAMENTO")
     if d_rod.empty:
         d_rod = carregar_dados_nuvem("Rodizio_Frota", cabecalho=0)
@@ -381,7 +369,7 @@ cache_dict = {str(r.iloc[0]).strip(): str(r.iloc[1]).strip() for _, r in df_cach
 dados_segregados = parse_robusto(cache_dict.get("dados_segregados", "{}"))
 
 # ==============================================================================
-# ⚙️ TURNO EM OPERAÇÃO NO MOMENTO ( ESCALA OFICIAL )
+# ⚙️ TURNO EM OPERAÇÃO NO MOMENTO (ESCALA OFICIAL)
 # ==============================================================================
 mapa_turnos_hoje = descobrir_letras_turnos(hoje_date)
 if agora_br.hour < 8:
@@ -405,7 +393,6 @@ else:
 # ==============================================================================
 ultima_att = None
 vol_hoje = vol_ontem = prev_carr = prod_hoje_calc = prev_prod = estoque_total = 0
-status_transbordo = ritmo_torre = "NORMAL"
 
 
 def pegar_val(chave_termo, padrao=0):
@@ -427,7 +414,6 @@ if not df_dash.empty:
     prod_hoje_calc = forcar_par(safe_to_numeric(pegar_val("PRODUCAO_HOJE", 0)))
     prev_prod = forcar_par(safe_to_numeric(pegar_val("PREV_PRODUCAO", 0)))
     estoque_total = forcar_par(safe_to_numeric(pegar_val("ESTOQUE_TOTAL", 0)))
-    status_transbordo = str(pegar_val("STATUS_TRANSBORDO", "NORMAL"))
 
 horas_corridas = max(0.1, agora_br.hour + (agora_br.minute / 60.0))
 if prev_prod == 0 and prod_hoje_calc > 0:
@@ -730,38 +716,100 @@ itens_estoque.sort(key=lambda x: (-x["ton"], x["material"]))
 
 
 # ==============================================================================
-# ⚙️ DISPONIBILIDADE DE EQUIPAMENTOS (Disponibilidade_Equipamentos + Preventiva + Rodizio)
+# ⚙️ EQUIPAMENTOS: CLASSES, DISPONIBILIDADE & PREVENTIVA / INSPEÇÃO
 # ==============================================================================
-def peso_sev(a):
-    a_u = norm_txt(a)
-    if "VENCIDA" in a_u: return 0
-    if "CRITICO" in a_u: return 1
-    if any(x in a_u for x in ["ATENCAO", "PROXIMA"]): return 2
-    if "NORMAL" in a_u or "EM DIA" in a_u: return 3
-    return 4
+CLASSES_EQUIP_ORDEM = [
+    ("emp", "🚜", "Empilhadeiras"),
+    ("talha", "🏗️", "Talhas Elétricas"),
+    ("transp", "📦", "Transpaleteiras"),
+    ("varr", "🧹", "Varredeiras"),
+    ("lav", "🧼", "Lavadoras"),
+    ("bike", "🚲", "Bicicletas Elétricas"),
+]
 
 
-def ordem_tipo(t):
-    t_u = norm_txt(t)
-    for i, k in enumerate(["EMPILHADEIRA", "TRANSPALETEIRA", "VARREDEIRA", "LAVAD", "TALHA", "BICICLETA"]):
-        if k in t_u: return i
-    return 6
+def classificar_classe_equip(tipo_str: str, tag_str: str = ""):
+    t = norm_txt(tipo_str)
+    tg = norm_txt(tag_str)
+    if "EMPILHADEIRA" in t or "EMP-" in tg or tg.startswith("EMP"):
+        return "emp", 0, "Empilhadeira"
+    if "TALHA" in t or "PONTE" in t or "TALHA" in tg:
+        return "talha", 1, "Talha Elétrica"
+    if "TRANSPALETEIRA" in t or "TRANS-" in tg or "TRP-" in tg:
+        return "transp", 2, "Transpaleteira"
+    if "VARREDEIRA" in t or "VAR-" in tg:
+        return "varr", 3, "Varredeira"
+    if "LAVAD" in t or "LAV-" in tg:
+        return "lav", 4, "Lavadora"
+    if "BICICLETA" in t or "BIKE" in t or "BIKE" in tg:
+        return "bike", 5, "Bicicleta Elétrica"
+    return "outros", 6, (str(tipo_str).strip() or "Outros")
 
 
 def fmt_horim(v):
-    s = str(v).strip()
-    if not s or s.upper() in ["NAN", "NONE", "--", "-"]: return "--"
-    if "/" in s: return s[:10]
-    n = safe_to_numeric(s)
+    s = str(v or "").strip()
+    if not s or s.upper() in ["NAN", "NONE", "--", "-", "SEM META"]:
+        return "--"
+    if "/" in s:
+        return s[:10]
+    n = parse_num_ptbr(s)
     return f"{fmt(n)} h" if n > 0 else s
 
 
 def norm_tag_equip(tag_s: str) -> str:
     s = norm_txt(tag_s)
     s = re.sub(r'^90[\-\s_]*', '', s)
+    s = re.sub(r'^TRP', 'TRANS', s)
     s = re.sub(r'[\-\s_]+', '', s)
     s = re.sub(r'0+(\d+)', r'\1', s)
     return s
+
+
+def classificar_manut_item(alerta_raw: str, saldo_raw: str, is_por_dia: bool = False):
+    """
+    Classifica severidade de Preventiva / Inspeção:
+      0 = VENCIDA (vermelho)
+      1 = CRÍTICO (vermelho)
+      2 = PRÓXIMA / ATENÇÃO (amarelo)
+      3 = EM DIA / NORMAL (verde)
+      4 = SEM META (cinza)
+    """
+    al_str = str(alerta_raw or "").strip()
+    al_u = norm_txt(al_str)
+    sd_str = str(saldo_raw or "").strip()
+    sd_u = norm_txt(sd_str)
+
+    if (not al_str or al_u in ["NAN", "NONE", "--", "-", "SEM META"]) and (not sd_str or sd_u in ["NAN", "NONE", "--", "-", "SEM META"]):
+        return 4, "SEM META", "#64748b", "rgba(100, 116, 139, 0.14)", "--", 999999.0
+
+    saldo_num = parse_num_ptbr(sd_str) if sd_u not in ["", "NAN", "NONE", "--", "-", "SEM META"] else 999999.0
+    if saldo_num == 999999.0 and al_str:
+        m_n = re.search(r'[\-\+]?\d[\d\.,]*', al_str)
+        if m_n:
+            saldo_num = parse_num_ptbr(m_n.group(0))
+
+    if "VENCIDA" in al_u or (saldo_num <= 0 and sd_u not in ["", "NAN", "NONE", "--", "-", "SEM META"]):
+        return 0, "VENCIDA", "#E74C3C", "rgba(231, 76, 60, 0.22)", al_str or f"VENCIDA ({fmt(saldo_num)}{'d' if is_por_dia else 'h'})", saldo_num
+    if "CRITICO" in al_u:
+        return 1, "CRÍTICO", "#E74C3C", "rgba(231, 76, 60, 0.18)", al_str, saldo_num
+    if any(k in al_u for k in ["ATENCAO", "PROXIMA"]):
+        return 2, "ATENÇÃO", "#FFD600", "rgba(255, 214, 0, 0.16)", al_str, saldo_num
+    if any(k in al_u for k in ["NORMAL", "EM DIA"]):
+        return 3, "EM DIA", "#00D672", "rgba(0, 214, 114, 0.14)", al_str, saldo_num
+
+    # Fallback numérico caso o texto de alerta esteja vazio
+    if is_por_dia:
+        if saldo_num <= 2:
+            return 1, "CRÍTICO", "#E74C3C", "rgba(231, 76, 60, 0.18)", f"CRÍTICO ({fmt(saldo_num)}d)", saldo_num
+        if saldo_num <= 5:
+            return 2, "ATENÇÃO", "#FFD600", "rgba(255, 214, 0, 0.16)", f"ATENÇÃO ({fmt(saldo_num)}d)", saldo_num
+        return 3, "EM DIA", "#00D672", "rgba(0, 214, 114, 0.14)", f"EM DIA (+{fmt(saldo_num)}d)", saldo_num
+    else:
+        if saldo_num <= 50:
+            return 1, "CRÍTICO", "#E74C3C", "rgba(231, 76, 60, 0.18)", f"CRÍTICO ({fmt(saldo_num)}h)", saldo_num
+        if saldo_num <= 100:
+            return 2, "ATENÇÃO", "#FFD600", "rgba(255, 214, 0, 0.16)", f"ATENÇÃO ({fmt(saldo_num)}h)", saldo_num
+        return 3, "EM DIA", "#00D672", "rgba(0, 214, 114, 0.14)", f"NORMAL ({fmt(saldo_num)}h)", saldo_num
 
 
 EQUIPAMENTOS_OCULTOS = {"EMP-012", "90-EMP-012"}
@@ -780,6 +828,7 @@ if not df_rodizio.empty:
         if per_r.startswith(norm_txt(turno_op_periodo)[:5]) or ch_eq not in mapa_rodizio:
             mapa_rodizio[ch_eq] = {"tag_orig": eq_r, "posto": posto_r, "escala": esc_r}
 
+lista_preventiva_inspecao = []
 mapa_prev = {}
 if not df_prev_insp.empty:
     df_prev_insp.columns = [norm_txt(c) for c in df_prev_insp.columns]
@@ -787,22 +836,70 @@ if not df_prev_insp.empty:
         tag_p = str(_get_col_ci(rp, "TAG", "EQUIPAMENTO", default="")).strip().upper()
         if not tag_p or tag_p in ["NAN", "NONE", "TAG", "EQUIPAMENTO"] or tag_p in EQUIPAMENTOS_OCULTOS or "EMP-012" in tag_p:
             continue
-        a_prev = str(_get_col_ci(rp, "ALERTA_PREVENTIVA", default="--")).strip()
-        a_insp = str(_get_col_ci(rp, "ALERTA_INSPECAO", default="SEM META")).strip()
-        sev = min(peso_sev(a_prev), peso_sev(a_insp))
+        tipo_raw = str(_get_col_ci(rp, "TIPO_EQUIPAMENTO", "TIPO", default="Outros")).strip() or "Outros"
+        cls_id, ord_cls, tipo_limpo = classificar_classe_equip(tipo_raw, tag_p)
+
+        horim_raw = str(_get_col_ci(rp, "HORIMETRO_ATUAL", "HORIMETRO", default="--")).strip()
+        horim_fmt = fmt_horim(horim_raw)
+        is_dia = ("/" in horim_raw) or cls_id in ["talha", "bike"]
+
+        meta_prev_fmt = fmt_horim(_get_col_ci(rp, "META_PREVENTIVA", default="--"))
+        saldo_prev_raw = str(_get_col_ci(rp, "SALDO_PREVENTIVA", default="--")).strip()
+        alerta_prev_raw = str(_get_col_ci(rp, "ALERTA_PREVENTIVA", default="--")).strip()
+        sev_p, st_p, cor_p, bg_p, alerta_p_txt, saldo_p_num = classificar_manut_item(alerta_prev_raw, saldo_prev_raw, is_dia)
+
+        meta_insp_fmt = fmt_horim(_get_col_ci(rp, "META_INSPECAO_125H", "META_INSPECAO", default="--"))
+        saldo_insp_raw = str(_get_col_ci(rp, "SALDO_INSPECAO_125H", "SALDO_INSPECAO", default="--")).strip()
+        alerta_insp_raw = str(_get_col_ci(rp, "ALERTA_INSPECAO_125H", "ALERTA_INSPECAO", default="SEM META")).strip()
+        sev_i, st_i, cor_i, bg_i, alerta_i_txt, saldo_i_num = classificar_manut_item(alerta_insp_raw, saldo_insp_raw, False)
+
         disp_p = norm_txt(_get_col_ci(rp, "DISPONIBILIDADE", default="ONLINE"))
-        st_op_p = norm_txt(_get_col_ci(rp, "STATUS_OPERACAO", default=""))
+        st_op_p = norm_txt(_get_col_ci(rp, "STATUS_OPERACIONAL", "STATUS_OPERACAO", default=""))
         off_p = ("OFFLINE" in disp_p) or ("INDISP" in disp_p) or ("MANUT" in st_op_p)
-        mapa_prev[norm_tag_equip(tag_p)] = {
+
+        sev_geral = min(sev_p, sev_i)
+        if sev_p <= sev_i:
+            foco_tipo, foco_st, foco_cor, foco_bg, foco_alerta, foco_meta, foco_saldo = (
+                "Prev.", st_p, cor_p, bg_p, alerta_p_txt, meta_prev_fmt, saldo_p_num
+            )
+        else:
+            foco_tipo, foco_st, foco_cor, foco_bg, foco_alerta, foco_meta, foco_saldo = (
+                "Insp.", st_i, cor_i, bg_i, alerta_i_txt, meta_insp_fmt, saldo_i_num
+            )
+
+        reg_prev = {
             "tag": tag_p,
-            "tipo": str(_get_col_ci(rp, "TIPO_EQUIPAMENTO", "TIPO", default="Outros")).strip() or "Outros",
+            "cls_id": cls_id,
+            "ordem_tipo": ord_cls,
+            "tipo": tipo_limpo,
             "off": off_p,
-            "sev": sev,
-            "horim": fmt_horim(_get_col_ci(rp, "HORIMETRO_ATUAL", "HORIMETRO", default="--")),
-            "a_prev": a_prev,
-            "a_insp": a_insp,
             "st_op": st_op_p or ("MANUTENÇÃO" if off_p else "OPERAÇÃO"),
+            "horim": horim_fmt,
+            "meta_prev": meta_prev_fmt,
+            "alerta_prev": alerta_p_txt,
+            "st_prev": st_p,
+            "cor_prev": cor_p,
+            "bg_prev": bg_p,
+            "sev_prev": sev_p,
+            "saldo_prev_num": saldo_p_num,
+            "meta_insp": meta_insp_fmt,
+            "alerta_insp": alerta_i_txt,
+            "st_insp": st_i,
+            "cor_insp": cor_i,
+            "bg_insp": bg_i,
+            "sev_insp": sev_i,
+            "saldo_insp_num": saldo_i_num,
+            "sev": sev_geral,
+            "foco_tipo": foco_tipo,
+            "foco_st": foco_st,
+            "foco_cor": foco_cor,
+            "foco_bg": foco_bg,
+            "foco_alerta": foco_alerta,
+            "foco_meta": foco_meta,
+            "foco_saldo": foco_saldo,
         }
+        lista_preventiva_inspecao.append(reg_prev)
+        mapa_prev[norm_tag_equip(tag_p)] = reg_prev
 
 frota = []
 hora_ref_equip = ""
@@ -813,7 +910,7 @@ if not df_disp_equip.empty:
         if not tag_d or tag_d in ["NAN", "NONE", "EQUIPAMENTO", "TAG"] or tag_d in EQUIPAMENTOS_OCULTOS or "EMP-012" in tag_d:
             continue
         tp_raw = str(_get_col_ci(rd, "TIPO", "TIPO_EQUIPAMENTO", default="Outros")).strip()
-        tp_nome = "Empilhadeira" if (tp_raw.upper() in ["EQUIPAMENTO", ""] and "EMP" in tag_d) else (tp_raw or "Outros")
+        cls_id, ord_cls, tp_nome = classificar_classe_equip(tp_raw, tag_d)
         st_disp = norm_txt(_get_col_ci(rd, "STATUS_DISPONIBILIDADE", "DISPONIBILIDADE", default="DISPONIVEL"))
         st_oper = str(_get_col_ci(rd, "STATUS_OPERACIONAL", "STATUS_OPERACAO", default="OPERAÇÃO")).strip().upper()
         att_d = str(_get_col_ci(rd, "ATUALIZADO_EM", default="")).strip()
@@ -836,54 +933,61 @@ if not df_disp_equip.empty:
 
         frota.append({
             "tag": tag_d,
+            "cls_id": cls_id,
+            "ordem_tipo": ord_cls,
             "tipo": tp_nome,
             "off": is_off,
             "st_label": st_oper if is_off else detalhe_op,
             "sev": info_p.get("sev", 4),
             "horim": info_p.get("horim", fmt_horim(_get_col_ci(rd, "HORIMETRO", default="--"))),
-            "a_prev": info_p.get("a_prev", "--"),
-            "a_insp": info_p.get("a_insp", "SEM META"),
         })
-elif mapa_prev:
-    for info_p in mapa_prev.values():
+elif lista_preventiva_inspecao:
+    for info_p in lista_preventiva_inspecao:
         ch_n = norm_tag_equip(info_p["tag"])
         info_r = mapa_rodizio.get(ch_n, {})
         frota.append({
             "tag": info_p["tag"],
+            "cls_id": info_p["cls_id"],
+            "ordem_tipo": info_p["ordem_tipo"],
             "tipo": info_p["tipo"],
             "off": info_p["off"],
             "st_label": info_p["st_op"] + (f" • {info_r['posto']}" if info_r.get("posto") and not info_p["off"] else ""),
             "sev": info_p["sev"],
             "horim": info_p["horim"],
-            "a_prev": info_p["a_prev"],
-            "a_insp": info_p["a_insp"],
         })
 elif mapa_rodizio:
     for info_r in mapa_rodizio.values():
         tag_r = info_r["tag_orig"]
         if tag_r in EQUIPAMENTOS_OCULTOS or "EMP-012" in tag_r:
             continue
+        cls_id, ord_cls, tp_nome = classificar_classe_equip("", tag_r)
         is_off = "MANUT" in norm_txt(info_r["escala"]) or "INDISP" in norm_txt(info_r["escala"])
         frota.append({
             "tag": tag_r,
-            "tipo": "Empilhadeira" if "EMP" in tag_r else "Equipamento",
+            "cls_id": cls_id,
+            "ordem_tipo": ord_cls,
+            "tipo": tp_nome,
             "off": is_off,
             "st_label": f"{info_r['escala']} • {info_r['posto']}".strip(" •"),
             "sev": 4,
             "horim": "--",
-            "a_prev": "--",
-            "a_insp": "SEM META",
         })
 
-frota.sort(key=lambda e: (ordem_tipo(e["tipo"]), e["tag"]))
+frota.sort(key=lambda e: (e["ordem_tipo"], e["tag"]))
 equip_disponiveis = [e for e in frota if not e["off"]]
 equip_indisponiveis = [e for e in frota if e["off"]]
 total_online = len(equip_disponiveis)
 total_offline = len(equip_indisponiveis)
 total_frota = total_online + total_offline
-qtd_criticos = sum(1 for e in frota if e["sev"] <= 1)
 disp_frota = (total_online / total_frota * 100.0) if total_frota else 0.0
 hora_base_equip = hora_ref_equip or hora_att_disp or hora_att_prev or ""
+
+# Contadores globais de Preventiva & Inspeção
+qtd_prev_crit = sum(1 for e in lista_preventiva_inspecao if e["sev"] <= 1)
+qtd_prev_atenc = sum(1 for e in lista_preventiva_inspecao if e["sev"] == 2)
+qtd_prev_emdia = sum(1 for e in lista_preventiva_inspecao if e["sev"] == 3)
+qtd_criticos = qtd_prev_crit
+txt_base_prev = f"Base {hora_att_prev.split(' ')[1][:5]}" if hora_att_prev and " " in hora_att_prev else ""
 
 # ==============================================================================
 # ⚙️ BAFÔMETRO
@@ -991,17 +1095,6 @@ tot_saldo_geral = tot_saldo_transf + tot_saldo_mi
 # ==============================================================================
 # ⚙️ COMPARATIVO ANUAL
 # ==============================================================================
-def parse_num_ano(v):
-    if v is None or pd.isna(v): return 0.0
-    s = re.sub(r'[^\d,\.\-]', '', str(v).strip())
-    if not s or s in ["-", "."]: return 0.0
-    if "," in s and "." in s: s = s.replace(".", "").replace(",", ".")
-    elif "," in s: s = s.replace(",", ".")
-    elif "." in s and len(s.split(".")[-1]) == 3: s = s.replace(".", "")
-    try: return float(s)
-    except Exception: return 0.0
-
-
 df_param, _ = carregar_tabela_cega("Parametros_Ano", "PARAMETRO")
 if df_param.empty:
     df_param = carregar_dados_nuvem("Parametros_Ano", cabecalho=0)
@@ -1011,7 +1104,7 @@ if not df_param.empty:
     for _, r in df_param.iterrows():
         k = str(r.get("PARAMETRO", "")).strip().upper()
         if not k or k in ["NAN", "NONE", "PARAMETRO"]: continue
-        params[k] = parse_num_ano(r.get("VALOR", 0))
+        params[k] = parse_num_ptbr(r.get("VALOR", 0))
         dp = str(r.get("DATA", "")).strip()
         if dp and dp not in ["-", "--", "nan", "None"] and not data_ref_ano: data_ref_ano = dp
 
@@ -1030,19 +1123,6 @@ mdc = forcar_par(5200.0 + (max(0.0, estoque_total - meta_est) / d_res))
 ppf = forcar_par(pa_at + d_res * 5200.0)
 pcf = forcar_par(ca_at + ((estoque_total + d_res * 5200.0) - meta_est))
 
-df_logs = carregar_ultimos_logs_core()
-
-
-def eh_erro_real(texto):
-    t = str(texto).upper()
-    if "SINCRONIZAÇÃO CONCLUÍDA" in t or "SINCRONIZACAO CONCLUIDA" in t:
-        return False
-    if any(x in t for x in ["ERRO", "FALHA", "CRÍTICO", "CRITICO", "DEADLOCK", "HARD KILL", "MODO DE RECUPERAÇÃO", "MODO DE RECUPERACAO", "REINICIANDO EM", "SEM CONEXÃO", "SEM CONEXAO"]):
-        return True
-    if "❌" in t and "EXCLUÍDA" not in t and "EXCLUIDA" not in t: return True
-    if "🚨" in t and "TEMPO CRÍTICO" not in t: return True
-    return False
-
 
 def ordena_dest(d):
     n = str(d["destino"]).upper()
@@ -1051,1318 +1131,83 @@ def ordena_dest(d):
     except Exception: return 0
 
 
-def cor_alerta(a):
-    a_u = norm_txt(a)
-    if any(x in a_u for x in ["VENCIDA", "CRITICO"]): return "#E74C3C"
-    if any(x in a_u for x in ["ATENCAO", "PROXIMA"]): return "#FFD600"
-    if "SEM META" in a_u or a_u in ["--", "NAN", ""]: return "#64748b"
-    return "#00D672"
-
-
 # ==============================================================================
 # 🎨 CAMADA VISUAL PREMIUM (DARK INDUSTRIAL EXECUTIVE — ZERO SCROLL 100VH)
 # ==============================================================================
 CSS_EXECUTIVE = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap'); *, *::before, *::after { box-sizing: border-box; }html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"] { background: radial-gradient(circle at 14% 0%, rgba(0, 214, 114, 0.08) 0%, transparent 40%), radial-gradient(circle at 90% 100%, rgba(56, 189, 248, 0.05) 0%, transparent 40%), #060b14 !important; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important; color: #f8fafc; margin: 0 !important; padding: 0 !important; -webkit-font-smoothing: antialiased; }
 
-*, *::before, *::after { box-sizing: border-box; }
+/* BLOQUEIA ESCURECIMENTO/OPACIDADE DO STREAMLIT NO RERUN */[data-testid="stAppViewBlockContainer"], [data-testid="stMainBlockContainer"], [data-testid="stAppViewContainer"], [data-testid="stVerticalBlock"], [data-testid="stElementContainer"], .element-container, .stMarkdown, .stApp > div { opacity: 1 !important; transition: none !important; filter: none !important; }
 
-html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"] {
-    background: radial-gradient(circle at 14% 0%, rgba(0, 214, 114, 0.08) 0%, transparent 40%),
-                radial-gradient(circle at 90% 100%, rgba(56, 189, 248, 0.05) 0%, transparent 40%),
-                #060b14 !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-    color: #f8fafc;
-    margin: 0 !important;
-    padding: 0 !important;
-    -webkit-font-smoothing: antialiased;
-}
+/* OCULTA BARRAS E BOTÃO FLUTUANTE "GERENCIAR APLICATIVO" DO STREAMLIT CLOUD */#MainMenu, footer, [data-testid="stHeader"], [data-testid="stFooter"], [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"], [data-testid="stSidebar"], [data-testid="collapsedControl"], [data-testid="manage-app-button"], button[kind="manageApp"], .stAppDeployButton, div[class*="viewerBadge"], div[class*="StatusWidget"], div[class*="_profileContainer"], div[class*="_link_"], a[href*="share.streamlit.io"], a[href*="streamlit.io"], iframe[title*="streamlit"], [data-testid="stElementContainer"]:has(iframe[title*="streamlit"]) { display: none !important; visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; width: 0 !important; height: 0 !important; margin: 0 !important; padding: 0 !important; position: fixed !important; bottom: -9999px !important; right: -9999px !important; }
 
-/* BLOQUEIA ESCURECIMENTO/OPACIDADE DO STREAMLIT NO RERUN */
-[data-testid="stAppViewBlockContainer"],
-[data-testid="stMainBlockContainer"],
-[data-testid="stAppViewContainer"],
-[data-testid="stVerticalBlock"],
-[data-testid="stElementContainer"],
-.element-container,
-.stMarkdown,
-.stApp > div {
-    opacity: 1 !important;
-    transition: none !important;
-    filter: none !important;
-}
+/* CAMADA FÍSICA DE COBERTURA NO CANTO INFERIOR DIREITO (NEUTRALIZA BADGE DO HOST) */.st-badge-shield { position: fixed; bottom: 0; right: 0; width: 220px; height: 42px; background: #060b14; z-index: 999999; pointer-events: auto; }[data-testid="stVerticalBlock"], [data-testid="stMainBlockContainer"], .block-container { gap: 0 !important; padding: 0 !important; margin: 0 !important; max-width: 100% !important; }
 
-/* OCULTA BARRAS E BOTÃO FLUTUANTE DE CONTROLE DO STREAMLIT CLOUD NO CANTO INFERIOR DIREITO */
-#MainMenu,
-footer,
-[data-testid="stHeader"],
-[data-testid="stFooter"],
-[data-testid="stToolbar"],
-[data-testid="stDecoration"],
-[data-testid="stStatusWidget"],
-[data-testid="stSidebar"],
-[data-testid="collapsedControl"],
-[data-testid="manage-app-button"],
-.stAppDeployButton,
-div[class*="viewerBadge"],
-div[class*="StatusWidget"],
-a[href*="streamlit.io"],
-iframe[title*="streamlit"],
-[data-testid="stElementContainer"]:has(iframe[title*="streamlit"]) {
-    display: none !important;
-    visibility: hidden !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-    width: 0 !important;
-    height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    position: fixed !important;
-    bottom: -9999px !important;
-    right: -9999px !important;
-}
-
-[data-testid="stVerticalBlock"], [data-testid="stMainBlockContainer"], .block-container {
-    gap: 0 !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    max-width: 100% !important;
-}
-
-/* TIPOGRAFIA TABULAR GLOBAL PARA NÚMEROS E TONELADAS */
-.tnum, .kpi .v, .big, .mini .b, table.tb td, .row b, .up-ts, .lab-val, .shift-val, .ind-pct, .ind-sub, .mono {
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "tnum" 1;
-}
+/* TIPOGRAFIA TABULAR GLOBAL PARA NÚMEROS E TONELADAS */.tnum, .kpi .v, .big, .mini .b, table.tb td, .row b, .up-ts, .lab-val, .shift-val, .ind-pct, .ind-sub, .prev-cnt, .mono { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
 
 /* ==========================================================================
    SPLASH DE ATUALIZAÇÃO / CARREGAMENTO EM CSS PURO (FADE-OUT AUTOMÁTICO)
    ========================================================================== */
-@keyframes aloveType {
-    0% { max-width: 0; opacity: 0.3; }
-    55% { max-width: 320px; opacity: 1; }
-    100% { max-width: 320px; opacity: 1; }
+@keyframes aloveType {0% { max-width: 0; opacity: 0.3; }55% { max-width: 320px; opacity: 1; }100% { max-width: 320px; opacity: 1; }
 }
-@keyframes aloveBar {
-    0% { width: 8%; }
-    65% { width: 92%; }
-    100% { width: 100%; }
+@keyframes aloveBar {0% { width: 8%; }65% { width: 92%; }100% { width: 100%; }
 }
-@keyframes aloveSplashOut {
-    0%, 62% { opacity: 1; visibility: visible; }
-    100% { opacity: 0; visibility: hidden; pointer-events: none; }
-}
-.alove-splash {
-    position: fixed;
-    inset: 0;
-    z-index: 3000;
-    background: radial-gradient(circle at 50% 45%, #0b2219 0%, #050911 68%);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    pointer-events: none;
-    animation: aloveSplashOut 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-.md:target ~ .alove-splash { display: none !important; }
-.splash-word {
-    overflow: hidden;
-    white-space: nowrap;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 2.1rem;
-    font-weight: 800;
-    letter-spacing: 6px;
-    color: #00FF7F;
-    text-shadow: 0 0 22px rgba(0, 214, 114, 0.55);
-    border-right: 3px solid #00D672;
-    padding-right: 6px;
-    animation: aloveType 0.75s steps(10, end) forwards;
-}
-.splash-sub {
-    color: #94a3b8;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-}
-.splash-track {
-    width: 220px;
-    height: 4px;
-    border-radius: 999px;
-    background: rgba(148, 163, 184, 0.16);
-    overflow: hidden;
-}
-.splash-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, #00D672, #38bdf8);
-    box-shadow: 0 0 12px #00D672;
-    animation: aloveBar 0.85s ease-out forwards;
-}
+@keyframes aloveSplashOut {0%, 62% { opacity: 1; visibility: visible; }100% { opacity: 0; visibility: hidden; pointer-events: none; }
+}.alove-splash { position: fixed; inset: 0; z-index: 3000; background: radial-gradient(circle at 50% 45%, #0b2219 0%, #050911 68%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; pointer-events: none; animation: aloveSplashOut 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards; }.md:target ~ .alove-splash { display: none !important; }.splash-word { overflow: hidden; white-space: nowrap; font-family: 'JetBrains Mono', monospace; font-size: 2.1rem; font-weight: 800; letter-spacing: 6px; color: #00FF7F; text-shadow: 0 0 22px rgba(0, 214, 114, 0.55); border-right: 3px solid #00D672; padding-right: 6px; animation: aloveType 0.75s steps(10, end) forwards; }.splash-sub { color: #94a3b8; font-size: 0.72rem; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }.splash-track { width: 220px; height: 4px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); overflow: hidden; }.splash-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #00D672, #38bdf8); box-shadow: 0 0 12px #00D672; animation: aloveBar 0.85s ease-out forwards; }
 
 /* ==========================================================================
    DESKTOP >= 1280px: TRAVA ZERO-SCROLL 100VW x 100VH REAL SEM CORTES
    ========================================================================== */
-@media (min-width: 1280px) {
-    html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"], .block-container {
-        width: 100vw !important;
-        height: 100vh !important;
-        max-height: 100vh !important;
-        overflow: hidden !important;
-    }
-    #app {
-        position: fixed;
-        inset: 0;
-        width: 100vw;
-        height: 100vh;
-        overflow: hidden;
-        display: grid;
-        grid-template-columns: 214px minmax(0, 1fr);
-        background: radial-gradient(circle at 12% 0%, rgba(0, 214, 114, 0.07) 0%, transparent 42%), #060b14;
-        z-index: 10;
-    }
-    .dash {
-        height: 100vh;
-        min-height: 0;
-        min-width: 0;
-        padding: 9px 14px 11px 14px;
-        display: grid;
-        grid-template-rows: clamp(52px, 6.6vh, 58px) auto minmax(0, 1.32fr) minmax(0, 1fr);
-        gap: 10px;
-        overflow: hidden;
-    }
+@media (min-width: 1280px) {html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"], .block-container { width: 100vw !important; height: 100vh !important; max-height: 100vh !important; overflow: hidden !important; }#app { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; display: grid; grid-template-columns: 214px minmax(0, 1fr); background: radial-gradient(circle at 12% 0%, rgba(0, 214, 114, 0.07) 0%, transparent 42%), #060b14; z-index: 10; }.dash { height: 100vh; min-height: 0; min-width: 0; padding: 9px 14px 44px 14px; display: grid; grid-template-rows: clamp(50px, 6.4vh, 56px) auto minmax(0, 1.28fr) minmax(0, 1fr); gap: 10px; overflow: hidden; }
 }
 
-/* SIDEBAR EXECUTIVA */
-.sb {
-    background: linear-gradient(180deg, #08121f 0%, #050a12 100%);
-    border-right: 1px solid rgba(0, 214, 114, 0.18);
-    padding: clamp(10px, 1.6vh, 16px) 12px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
-    z-index: 50;
-}
-.sb-logo {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 4px 6px clamp(8px, 1.4vh, 14px) 6px;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.10);
-    margin-bottom: clamp(6px, 1vh, 10px);
-    flex-shrink: 0;
-}
-.sb-logo img {
-    width: clamp(42px, 5.6vh, 52px);
-    height: clamp(42px, 5.6vh, 52px);
-    object-fit: contain;
-    border-radius: 10px;
-    flex-shrink: 0;
-    filter: drop-shadow(0 0 8px rgba(0, 214, 114, 0.25));
-}
-.sb-logo-txt b {
-    display: block;
-    color: #ffffff;
-    font-size: 1.05rem;
-    font-weight: 800;
-    letter-spacing: 2px;
-    line-height: 1.15;
-}
-.sb-logo-txt small {
-    display: block;
-    color: #94a3b8;
-    font-size: 0.66rem;
-    font-weight: 500;
-    margin-top: 2px;
-}
-.sb-nav {
-    display: flex;
-    flex-direction: column;
-    gap: clamp(3px, 0.55vh, 6px);
-    flex: 1;
-    min-height: 0;
-    justify-content: center;
-}
-.sb-nav a {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: clamp(7px, 1vh, 10px) 11px;
-    border-radius: 9px;
-    color: #cbd5e1 !important;
-    text-decoration: none !important;
-    font-size: clamp(0.79rem, 1.32vh, 0.87rem);
-    font-weight: 600;
-    border: 1px solid transparent;
-    transition: all 0.16s ease;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.sb-nav a .nav-ico {
-    width: 20px;
-    text-align: center;
-    font-size: 0.92rem;
-    flex-shrink: 0;
-}
-.sb-nav a:hover {
-    background: rgba(0, 214, 114, 0.10);
-    border-color: rgba(0, 214, 114, 0.24);
-    color: #ffffff !important;
-}
-.sb-nav a.on {
-    background: linear-gradient(90deg, rgba(0, 214, 114, 0.22) 0%, rgba(0, 214, 114, 0.06) 100%);
-    border-color: rgba(0, 214, 114, 0.48);
-    color: #ffffff !important;
-    box-shadow: 0 0 14px rgba(0, 214, 114, 0.18);
-}
-.sb-st {
-    flex-shrink: 0;
-    margin-top: clamp(6px, 1vh, 10px);
-    border: 1px solid rgba(0, 214, 114, 0.28);
-    border-radius: 10px;
-    padding: clamp(7px, 1vh, 10px) 10px;
-    background: rgba(9, 16, 28, 0.85);
-}
-.sb-st b {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.73rem;
-    font-weight: 800;
-    letter-spacing: 0.3px;
-}
-.sb-st small {
-    display: block;
-    color: #94a3b8;
-    font-size: 0.64rem;
-    margin-top: 2px;
-}
+/* SIDEBAR EXECUTIVA */.sb { background: linear-gradient(180deg, #08121f 0%, #050a12 100%); border-right: 1px solid rgba(0, 214, 114, 0.18); padding: clamp(10px, 1.5vh, 16px) 12px; display: flex; flex-direction: column; justify-content: space-between; height: 100%; min-height: 0; overflow: hidden; z-index: 50; }.sb-logo { display: flex; align-items: center; gap: 10px; padding: 4px 6px clamp(8px, 1.3vh, 14px) 6px; border-bottom: 1px solid rgba(148, 163, 184, 0.10); margin-bottom: clamp(5px, 0.9vh, 10px); flex-shrink: 0; }.sb-logo img { width: clamp(40px, 5.4vh, 50px); height: clamp(40px, 5.4vh, 50px); object-fit: contain; border-radius: 10px; flex-shrink: 0; filter: drop-shadow(0 0 8px rgba(0, 214, 114, 0.25)); }.sb-logo-txt b { display: block; color: #ffffff; font-size: 1.05rem; font-weight: 800; letter-spacing: 2px; line-height: 1.15; }.sb-logo-txt small { display: block; color: #94a3b8; font-size: 0.66rem; font-weight: 500; margin-top: 2px; }.sb-nav { display: flex; flex-direction: column; gap: clamp(2px, 0.45vh, 5px); flex: 1; min-height: 0; justify-content: center; }.sb-nav a { display: flex; align-items: center; gap: 10px; padding: clamp(6px, 0.92vh, 9px) 11px; border-radius: 9px; color: #cbd5e1 !important; text-decoration: none !important; font-size: clamp(0.78rem, 1.28vh, 0.86rem); font-weight: 600; border: 1px solid transparent; transition: all 0.16s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.sb-nav a .nav-ico { width: 20px; text-align: center; font-size: 0.9rem; flex-shrink: 0; }.sb-nav a:hover { background: rgba(0, 214, 114, 0.10); border-color: rgba(0, 214, 114, 0.24); color: #ffffff !important; }.sb-nav a.on { background: linear-gradient(90deg, rgba(0, 214, 114, 0.22) 0%, rgba(0, 214, 114, 0.06) 100%); border-color: rgba(0, 214, 114, 0.48); color: #ffffff !important; box-shadow: 0 0 14px rgba(0, 214, 114, 0.18); }.sb-st { flex-shrink: 0; margin-top: clamp(5px, 0.9vh, 10px); border: 1px solid rgba(0, 214, 114, 0.28); border-radius: 10px; padding: clamp(7px, 0.95vh, 10px) 10px; background: rgba(9, 16, 28, 0.85); }.sb-st b { display: flex; align-items: center; gap: 6px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.3px; }.sb-st small { display: block; color: #94a3b8; font-size: 0.63rem; margin-top: 2px; }
 
 /* TOPBAR COM BADGE TECNOLÓGICO ANIMADO + TURNO EM OPERAÇÃO */
-@keyframes pulseBeacon {
-    0% { box-shadow: 0 0 0 0 rgba(0, 214, 114, 0.75); }
-    70% { box-shadow: 0 0 0 8px rgba(0, 214, 114, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(0, 214, 114, 0); }
+@keyframes pulseBeacon {0% { box-shadow: 0 0 0 0 rgba(0, 214, 114, 0.75); }70% { box-shadow: 0 0 0 8px rgba(0, 214, 114, 0); }100% { box-shadow: 0 0 0 0 rgba(0, 214, 114, 0); }
 }
-@keyframes scanBeam {
-    0% { transform: translateX(-130%) skewX(-22deg); }
-    55%, 100% { transform: translateX(260%) skewX(-22deg); }
-}
-.hd {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 10px;
-    background: linear-gradient(90deg, #091322 0%, #0b1c24 50%, #091322 100%);
-    border: 1px solid rgba(0, 214, 114, 0.22);
-    border-radius: 12px;
-    padding: 0 14px;
-    min-height: 0;
-    height: 100%;
-    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
-}
-.hd-left {
-    justify-self: start;
-    display: flex;
-    align-items: center;
-    min-width: 0;
-}
-.hd-tech-badge {
-    position: relative;
-    overflow: hidden;
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    padding: 7px 13px;
-    border-radius: 9px;
-    background: linear-gradient(90deg, rgba(0, 214, 114, 0.13) 0%, rgba(6, 15, 25, 0.92) 100%);
-    border: 1px solid rgba(0, 214, 114, 0.42);
-    box-shadow: 0 0 16px rgba(0, 214, 114, 0.14), inset 0 0 10px rgba(0, 214, 114, 0.06);
-}
-.hd-tech-badge::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 45%;
-    height: 100%;
-    background: linear-gradient(90deg, transparent, rgba(0, 255, 127, 0.20), transparent);
-    animation: scanBeam 4.2s ease-in-out infinite;
-    pointer-events: none;
-}
-.hd-beacon {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: #00FF7F;
-    flex-shrink: 0;
-    animation: pulseBeacon 2s infinite;
-}
-.hd-tech-txt {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: clamp(0.68rem, 0.88vw, 0.78rem);
-    font-weight: 800;
-    letter-spacing: 0.8px;
-    color: #f8fafc;
-    white-space: nowrap;
-}
-.hd-tech-txt span {
-    color: #00FF7F;
-}
-.hd-center {
-    justify-self: center;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: #f1f5f9;
-    font-size: clamp(0.82rem, 1.22vw, 0.95rem);
-    font-weight: 700;
-    letter-spacing: 0.35px;
-    text-align: center;
-    white-space: nowrap;
-}
-.hd-center::before, .hd-center::after {
-    content: "";
-    width: 18px;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(0, 214, 114, 0.55));
-}
-.hd-center::after {
-    background: linear-gradient(90deg, rgba(0, 214, 114, 0.55), transparent);
-}
-.hd-right-wrap {
-    justify-self: end;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.hd-shift-pill {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    background: linear-gradient(180deg, rgba(0, 214, 114, 0.14) 0%, rgba(6, 14, 24, 0.9) 100%);
-    border: 1px solid rgba(0, 214, 114, 0.42);
-    border-radius: 9px;
-    padding: 4px 10px;
-    white-space: nowrap;
-}
-.hd-shift-lbl {
-    display: block;
-    color: #94a3b8;
-    font-size: 0.56rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    line-height: 1.1;
-}
-.hd-shift-val {
-    display: block;
-    color: #00FF7F;
-    font-size: 0.74rem;
-    font-weight: 800;
-    letter-spacing: 0.3px;
-    line-height: 1.15;
-}
-.hd-right {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    background: rgba(6, 11, 20, 0.72);
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 10px;
-    padding: 4px 6px 4px 10px;
-}
-.up-meta {
-    text-align: right;
-    line-height: 1.15;
-}
-.up-lbl {
-    display: block;
-    color: #94a3b8;
-    font-size: 0.6rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-}
-.up-ts {
-    color: #f8fafc;
-    font-size: 0.73rem;
-    font-weight: 700;
-    white-space: nowrap;
-}
-.btn-ref {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    border: 1px solid rgba(56, 189, 248, 0.45);
-    background: rgba(56, 189, 248, 0.10);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #e0f2fe !important;
-    text-decoration: none !important;
-    font-size: 0.86rem;
-    transition: all 0.16s ease;
-    flex-shrink: 0;
-}
-.btn-ref:hover {
-    background: rgba(56, 189, 248, 0.25);
-    border-color: #38bdf8;
-    transform: rotate(35deg);
-}
-.dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex-shrink: 0;
-}
+@keyframes scanBeam {0% { transform: translateX(-130%) skewX(-22deg); }55%, 100% { transform: translateX(260%) skewX(-22deg); }
+}.hd { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; background: linear-gradient(90deg, #091322 0%, #0b1c24 50%, #091322 100%); border: 1px solid rgba(0, 214, 114, 0.22); border-radius: 12px; padding: 0 14px; min-height: 0; height: 100%; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }.hd-left { justify-self: start; display: flex; align-items: center; min-width: 0; }.hd-tech-badge { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 9px; padding: 6px 13px; border-radius: 9px; background: linear-gradient(90deg, rgba(0, 214, 114, 0.13) 0%, rgba(6, 15, 25, 0.92) 100%); border: 1px solid rgba(0, 214, 114, 0.42); box-shadow: 0 0 16px rgba(0, 214, 114, 0.14), inset 0 0 10px rgba(0, 214, 114, 0.06); }.hd-tech-badge::after { content: ""; position: absolute; top: 0; left: 0; width: 45%; height: 100%; background: linear-gradient(90deg, transparent, rgba(0, 255, 127, 0.20), transparent); animation: scanBeam 4.2s ease-in-out infinite; pointer-events: none; }.hd-beacon { width: 9px; height: 9px; border-radius: 50%; background: #00FF7F; flex-shrink: 0; animation: pulseBeacon 2s infinite; }.hd-tech-txt { font-family: 'JetBrains Mono', monospace; font-size: clamp(0.66rem, 0.86vw, 0.77rem); font-weight: 800; letter-spacing: 0.75px; color: #f8fafc; white-space: nowrap; }.hd-tech-txt span { color: #00FF7F; }.hd-center { justify-self: center; display: flex; align-items: center; gap: 10px; color: #f1f5f9; font-size: clamp(0.8rem, 1.18vw, 0.94rem); font-weight: 700; letter-spacing: 0.35px; text-align: center; white-space: nowrap; }.hd-center::before, .hd-center::after { content: ""; width: 18px; height: 1px; background: linear-gradient(90deg, transparent, rgba(0, 214, 114, 0.55)); }.hd-center::after { background: linear-gradient(90deg, rgba(0, 214, 114, 0.55), transparent); }.hd-right-wrap { justify-self: end; display: flex; align-items: center; gap: 8px; }.hd-shift-pill { display: flex; align-items: center; gap: 7px; background: linear-gradient(180deg, rgba(0, 214, 114, 0.14) 0%, rgba(6, 14, 24, 0.9) 100%); border: 1px solid rgba(0, 214, 114, 0.42); border-radius: 9px; padding: 4px 10px; white-space: nowrap; }.hd-shift-lbl { display: block; color: #94a3b8; font-size: 0.55rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; line-height: 1.1; }.hd-shift-val { display: block; color: #00FF7F; font-size: 0.73rem; font-weight: 800; letter-spacing: 0.3px; line-height: 1.15; }.hd-right { display: flex; align-items: center; gap: 9px; background: rgba(6, 11, 20, 0.72); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 4px 6px 4px 10px; }.up-meta { text-align: right; line-height: 1.15; }.up-lbl { display: block; color: #94a3b8; font-size: 0.58rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }.up-ts { color: #f8fafc; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }.btn-ref { width: 28px; height: 28px; border-radius: 7px; border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.10); display: flex; align-items: center; justify-content: center; color: #e0f2fe !important; text-decoration: none !important; font-size: 0.84rem; transition: all 0.16s ease; flex-shrink: 0; }.btn-ref:hover { background: rgba(56, 189, 248, 0.25); border-color: #38bdf8; transform: rotate(35deg); }.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
-/* GRIDS DO DASHBOARD (4 CARDS NA FILEIRA INFERIOR SEM TELEMETRIA) */
-.r2 {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 10px;
-    min-height: 0;
-}
-.r3 {
-    display: grid;
-    grid-template-columns: 5.5fr 3.2fr 3.3fr;
-    gap: 10px;
-    min-height: 0;
-}
-.r4 {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    min-height: 0;
-}
+/* GRIDS DO DASHBOARD */.r2 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; min-height: 0; }.r3 { display: grid; grid-template-columns: 5.5fr 3.2fr 3.3fr; gap: 10px; min-height: 0; }.r4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-height: 0; }
 
-/* CARDS / PAINÉIS DARK INDUSTRIAL EXECUTIVE */
-.pn {
-    background: linear-gradient(180deg, #0c1524 0%, #09101c 100%);
-    border: 1px solid rgba(0, 214, 114, 0.18);
-    border-radius: 12px;
-    padding: clamp(8px, 1.15vh, 12px) 13px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.03);
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-}
-.pn-t {
-    color: #f1f5f9;
-    font-weight: 800;
-    font-size: clamp(0.66rem, 0.86vw, 0.78rem);
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
-    margin-bottom: clamp(4px, 0.7vh, 7px);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-    padding-right: 18px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.pn-t small {
-    margin-left: auto;
-    color: #94a3b8;
-    font-weight: 600;
-    font-size: 0.68rem;
-    text-transform: none;
-    letter-spacing: 0;
-}
+/* CARDS / PAINÉIS DARK INDUSTRIAL EXECUTIVE */.pn { background: linear-gradient(180deg, #0c1524 0%, #09101c 100%); border: 1px solid rgba(0, 214, 114, 0.18); border-radius: 12px; padding: clamp(7px, 1.05vh, 11px) 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.03); min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }.pn-t { color: #f1f5f9; font-weight: 800; font-size: clamp(0.66rem, 0.85vw, 0.77rem); text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: clamp(4px, 0.65vh, 7px); display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding-right: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.pn-t small { margin-left: auto; color: #94a3b8; font-weight: 600; font-size: 0.68rem; text-transform: none; letter-spacing: 0; }
 
-/* TILES INTERATIVOS */
-a.tile {
-    position: relative;
-    text-decoration: none !important;
-    color: inherit !important;
-    cursor: pointer;
-    transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-}
-a.tile:hover {
-    transform: translateY(-1px);
-    border-color: rgba(0, 214, 114, 0.58) !important;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 16px rgba(0, 214, 114, 0.16);
-}
-a.tile .exp {
-    position: absolute;
-    top: 8px;
-    right: 10px;
-    color: #64748b;
-    font-size: 0.8rem;
-    line-height: 1;
-    transition: color 0.16s ease, transform 0.16s ease;
-}
-a.tile:hover .exp {
-    color: #00D672;
-    transform: scale(1.12);
-}
+/* TILES INTERATIVOS */a.tile { position: relative; text-decoration: none !important; color: inherit !important; cursor: pointer; transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease; }a.tile:hover { transform: translateY(-1px); border-color: rgba(0, 214, 114, 0.58) !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 16px rgba(0, 214, 114, 0.16); }a.tile .exp { position: absolute; top: 8px; right: 10px; color: #64748b; font-size: 0.8rem; line-height: 1; transition: color 0.16s ease, transform 0.16s ease; }a.tile:hover .exp { color: #00D672; transform: scale(1.12); }.flexfill { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }.spread-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
 
-.flexfill {
-    flex: 1;
-    min-height: 0;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-}
-.spread-rows {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-evenly;
-}
+/* KPI CARDS (LINHA 1) */.kpi { border-left: 3px solid var(--c) !important; justify-content: space-between; padding: clamp(6px, 0.9vh, 10px) 12px !important; }.kpi .l { color: #cbd5e1; font-size: clamp(0.61rem, 0.74vw, 0.7rem); text-transform: uppercase; font-weight: 700; letter-spacing: 0.25px; display: flex; align-items: center; gap: 5px; white-space: nowrap; padding-right: 14px; overflow: hidden; text-overflow: ellipsis; }.kpi .v { color: #ffffff; font-size: clamp(1.3rem, 2.15vh, 1.75rem); font-weight: 800; line-height: 1.08; margin: 2px 0; letter-spacing: -0.3px; }.kpi .v span { font-size: 0.78rem; color: #94a3b8; font-weight: 600; }.kpi .s { font-size: 0.68rem; color: var(--c); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.bar { width: 100%; height: 5px; background: #132036; border-radius: 999px; overflow: hidden; margin-top: 4px; flex-shrink: 0; }.bar > div { height: 100%; border-radius: 999px; background: var(--c); box-shadow: 0 0 8px var(--c); }
 
-/* KPI CARDS (LINHA 1) */
-.kpi {
-    border-left: 3px solid var(--c) !important;
-    justify-content: space-between;
-    padding: clamp(7px, 0.95vh, 10px) 12px !important;
-}
-.kpi .l {
-    color: #cbd5e1;
-    font-size: clamp(0.63rem, 0.78vw, 0.71rem);
-    text-transform: uppercase;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    white-space: nowrap;
-    padding-right: 14px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.kpi .v {
-    color: #ffffff;
-    font-size: clamp(1.34rem, 2.25vh, 1.78rem);
-    font-weight: 800;
-    line-height: 1.08;
-    margin: 2px 0;
-    letter-spacing: -0.3px;
-}
-.kpi .v span {
-    font-size: 0.8rem;
-    color: #94a3b8;
-    font-weight: 600;
-}
-.kpi .s {
-    font-size: 0.69rem;
-    color: var(--c);
-    font-weight: 700;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.bar {
-    width: 100%;
-    height: 5px;
-    background: #132036;
-    border-radius: 999px;
-    overflow: hidden;
-    margin-top: 4px;
-    flex-shrink: 0;
-}
-.bar > div {
-    height: 100%;
-    border-radius: 999px;
-    background: var(--c);
-    box-shadow: 0 0 8px var(--c);
-}
+/* COMPONENTES INTERNOS DOS CARDS */.big { color: #ffffff; font-size: clamp(1.2rem, 1.95vh, 1.55rem); font-weight: 800; line-height: 1.08; margin-bottom: 3px; letter-spacing: -0.3px; }.big span { font-size: 0.72rem; color: #94a3b8; font-weight: 600; letter-spacing: 0; }.row { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: clamp(2px, 0.4vh, 5px) 0; border-bottom: 1px solid rgba(148, 163, 184, 0.08); font-size: clamp(0.7rem, 1.12vh, 0.79rem); color: #e2e8f0; min-width: 0; }.row:last-child { border-bottom: none; }.row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.row b { color: #ffffff; font-weight: 700; flex-shrink: 0; }.pill { display: inline-flex; align-items: center; justify-content: center; padding: 2px 9px; border-radius: 999px; font-size: 0.64rem; font-weight: 800; letter-spacing: 0.2px; flex-shrink: 0; }
 
-/* COMPONENTES INTERNOS DOS CARDS */
-.big {
-    color: #ffffff;
-    font-size: clamp(1.26rem, 2.1vh, 1.62rem);
-    font-weight: 800;
-    line-height: 1.08;
-    margin-bottom: 4px;
-    letter-spacing: -0.3px;
-}
-.big span {
-    font-size: 0.74rem;
-    color: #94a3b8;
-    font-weight: 600;
-    letter-spacing: 0;
-}
-.row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 6px;
-    padding: clamp(2px, 0.42vh, 5px) 0;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
-    font-size: clamp(0.71rem, 1.15vh, 0.8rem);
-    color: #e2e8f0;
-    min-width: 0;
-}
-.row:last-child { border-bottom: none; }
-.row > span:first-child {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.row b {
-    color: #ffffff;
-    font-weight: 700;
-    flex-shrink: 0;
-}
-.pill {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 2px 9px;
-    border-radius: 999px;
-    font-size: 0.65rem;
-    font-weight: 800;
-    letter-spacing: 0.2px;
-    flex-shrink: 0;
-}
+/* PILLS DE LINHAS NO CARD STATUS DA OPERAÇÃO */.lin-mini-wrap { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }.lin-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 5px; font-size: 0.61rem; font-weight: 800; border: 1px solid currentColor; }
 
-/* PILLS DE LINHAS NO CARD STATUS DA OPERAÇÃO */
-.lin-mini-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-}
-.lin-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 1px 6px;
-    border-radius: 5px;
-    font-size: 0.62rem;
-    font-weight: 800;
-    border: 1px solid currentColor;
-}
+/* CARD INDICADORES PRINCIPAIS ENRIQUECIDO (GRID 2x2 MINI-CARDS) */.ind-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 8px; }.ind-card { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-top: 2px solid var(--c); border-radius: 10px; padding: clamp(6px, 0.9vh, 10px) 10px; display: flex; flex-direction: column; justify-content: space-between; min-height: 0; min-width: 0; }.ind-nm { color: #cbd5e1; font-size: clamp(0.6rem, 0.9vh, 0.69rem); font-weight: 700; text-transform: uppercase; letter-spacing: 0.25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ind-pct { color: #ffffff; font-size: clamp(1.14rem, 2vh, 1.48rem); font-weight: 800; line-height: 1.05; margin: 2px 0; }.ind-sub { color: #94a3b8; font-size: clamp(0.6rem, 0.92vh, 0.69rem); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 
-/* CARD INDICADORES PRINCIPAIS ENRIQUECIDO (GRID 2x2 MINI-CARDS) */
-.ind-grid {
-    flex: 1;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-}
-.ind-card {
-    background: #060b14;
-    border: 1px solid rgba(148, 163, 184, 0.14);
-    border-top: 2px solid var(--c);
-    border-radius: 10px;
-    padding: clamp(6px, 0.95vh, 10px) 10px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    min-height: 0;
-    min-width: 0;
-}
-.ind-nm {
-    color: #cbd5e1;
-    font-size: clamp(0.62rem, 0.95vh, 0.7rem);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.ind-pct {
-    color: #ffffff;
-    font-size: clamp(1.18rem, 2.1vh, 1.52rem);
-    font-weight: 800;
-    line-height: 1.05;
-    margin: 2px 0;
-}
-.ind-sub {
-    color: #94a3b8;
-    font-size: clamp(0.62rem, 0.95vh, 0.7rem);
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    margin-top: 3px;
-}
+/* CARD PREVENTIVA & INSPEÇÃO NO DASHBOARD (4º CARD DA FILEIRA INFERIOR) */.prev-kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 5px; flex-shrink: 0; }.prev-kpi-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-top: 2px solid var(--c); border-radius: 7px; padding: 3px 6px; display: flex; align-items: center; justify-content: space-between; gap: 4px; }.prev-kpi-box span { font-size: 0.58rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; white-space: nowrap; }.prev-cnt { font-size: 0.86rem; font-weight: 800; color: var(--c); }.prev-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: clamp(2px, 0.35vh, 4px) 0; border-bottom: 1px solid rgba(148, 163, 184, 0.08); font-size: clamp(0.67rem, 1.02vh, 0.75rem); min-width: 0; }.prev-row:last-child { border-bottom: none; }.prev-tag { font-family: 'JetBrains Mono', monospace; font-weight: 800; color: #ffffff; flex-shrink: 0; }.prev-hm { color: #94a3b8; font-size: 0.64rem; font-family: 'JetBrains Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }.prev-badge { font-size: 0.6rem; font-weight: 800; padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; white-space: nowrap; flex-shrink: 0; }
 
-/* LOGS COMPACTOS NO CARD INFERIOR */
-.log-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: clamp(2px, 0.45vh, 5px) 0;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
-    font-size: 0.71rem;
-    min-width: 0;
-}
-.log-row:last-child { border-bottom: none; }
-.log-tm {
-    font-family: 'JetBrains Mono', monospace;
-    color: #e2e8f0;
-    font-weight: 700;
-    font-size: 0.66rem;
-    flex-shrink: 0;
-}
-.log-ev {
-    color: #94a3b8;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-}
-
-/* GRÁFICO SVG CONTAINER */
-.chart-wrap {
-    flex: 1;
-    min-height: 0;
-    width: 100%;
-    position: relative;
-    display: flex;
-    align-items: stretch;
-}
-.chart-leg {
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-    margin-left: auto;
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: #cbd5e1;
-    text-transform: none;
-    letter-spacing: 0;
-}
-.chart-leg span {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-}
+/* GRÁFICO SVG CONTAINER */.chart-wrap { flex: 1; min-height: 0; width: 100%; position: relative; display: flex; align-items: stretch; }.chart-leg { display: inline-flex; align-items: center; gap: 12px; margin-left: auto; font-size: 0.7rem; font-weight: 600; color: #cbd5e1; text-transform: none; letter-spacing: 0; }.chart-leg span { display: inline-flex; align-items: center; gap: 5px; }
 
 /* ==========================================================================
    MODAIS COMPACTOS, DENSOS E COM ABAS EM CSS PURO (min(780px, 92vw))
-   ========================================================================== */
-.md {
-    display: none;
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    background: rgba(3, 7, 14, 0.78);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-}
-.md:target { display: flex; }
-.md-bg { position: absolute; inset: 0; cursor: default; }
-.md-box {
-    position: relative;
-    width: min(780px, 92vw);
-    height: auto;
-    max-height: 85vh;
-    display: flex;
-    flex-direction: column;
-    background: linear-gradient(180deg, #0c1524 0%, #09101c 100%);
-    border: 1px solid rgba(0, 214, 114, 0.28);
-    border-radius: 14px;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
-    overflow: hidden;
-    z-index: 2;
-}
-.md-hd {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 11px 16px;
-    background: rgba(6, 11, 20, 0.75);
-    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-    flex-shrink: 0;
-}
-.md-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: #ffffff;
-    font-size: 0.92rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-.md-extra {
-    margin-left: 8px;
-    padding: 2px 8px;
-    border-radius: 6px;
-    background: rgba(148, 163, 184, 0.12);
-    color: #cbd5e1;
-    font-size: 0.68rem;
-    font-weight: 600;
-    text-transform: none;
-}
-.md-x {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    border: 1px solid rgba(231, 76, 60, 0.55);
-    background: rgba(231, 76, 60, 0.10);
-    color: #f8fafc !important;
-    text-decoration: none !important;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.85rem;
-    font-weight: 800;
-    transition: all 0.15s ease;
-    flex-shrink: 0;
-}
-.md-x:hover {
-    background: #E74C3C;
-    border-color: #E74C3C;
-    color: #ffffff !important;
-}
-.md-body {
-    padding: 13px 16px 15px 16px;
-    overflow-y: auto;
-    overflow-x: hidden;
-    flex: 1;
-    min-height: 0;
-}
+   ========================================================================== */.md { display: none; position: fixed; inset: 0; z-index: 1000; align-items: center; justify-content: center; padding: 16px; background: rgba(3, 7, 14, 0.78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }.md:target { display: flex; }.md-bg { position: absolute; inset: 0; cursor: default; }.md-box { position: relative; width: min(780px, 92vw); height: auto; max-height: 85vh; display: flex; flex-direction: column; background: linear-gradient(180deg, #0c1524 0%, #09101c 100%); border: 1px solid rgba(0, 214, 114, 0.28); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(255, 255, 255, 0.04) inset; overflow: hidden; z-index: 2; }.md-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; background: rgba(6, 11, 20, 0.75); border-bottom: 1px solid rgba(148, 163, 184, 0.14); flex-shrink: 0; }.md-title { display: flex; align-items: center; gap: 8px; color: #ffffff; font-size: 0.92rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }.md-extra { margin-left: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(148, 163, 184, 0.12); color: #cbd5e1; font-size: 0.68rem; font-weight: 600; text-transform: none; }.md-x { width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(231, 76, 60, 0.55); background: rgba(231, 76, 60, 0.10); color: #f8fafc !important; text-decoration: none !important; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; font-weight: 800; transition: all 0.15s ease; flex-shrink: 0; }.md-x:hover { background: #E74C3C; border-color: #E74C3C; color: #ffffff !important; }.md-body { padding: 13px 16px 15px 16px; overflow-y: auto; overflow-x: hidden; flex: 1; min-height: 0; }
 
-/* SISTEMA DE ABAS EM CSS PURO (RADIO TABS PARA EXPEDIÇÃO E PEDIDOS) */
-.css-tabs { display: flex; flex-direction: column; }
-.css-tabs > input[type="radio"] { display: none !important; }
-.tab-bar {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    background: #060b14;
-    padding: 5px;
-    border-radius: 10px;
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    margin-bottom: 10px;
-}
-.tab-btn {
-    text-align: center;
-    padding: 7px 12px;
-    border-radius: 7px;
-    font-size: 0.76rem;
-    font-weight: 800;
-    color: #94a3b8;
-    cursor: pointer;
-    transition: all 0.16s ease;
-    border: 1px solid transparent;
-    user-select: none;
-}
-.tab-btn:hover { color: #f8fafc; background: rgba(148, 163, 184, 0.08); }
-.tab-panes > .tab-pane { display: none; }
+/* SISTEMA DE ABAS EM CSS PURO (EXPEDIÇÃO, PEDIDOS, EQUIPAMENTOS E PREVENTIVA) */.css-tabs { display: flex; flex-direction: column; }.css-tabs > input[type="radio"] { display: none !important; }.tab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; background: #060b14; padding: 5px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.16); margin-bottom: 10px; }.tab-bar-multi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; background: #060b14; padding: 5px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.16); margin-bottom: 10px; }.tab-bar-multi .tab-btn { padding: 6px 8px; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.tab-btn { text-align: center; padding: 7px 12px; border-radius: 7px; font-size: 0.76rem; font-weight: 800; color: #94a3b8; cursor: pointer; transition: all 0.16s ease; border: 1px solid transparent; user-select: none; }.tab-btn:hover { color: #f8fafc; background: rgba(148, 163, 184, 0.08); }.tab-panes > .tab-pane { display: none; }#tab_exp_1:checked ~ .tab-bar label[for="tab_exp_1"], #tab_exp_2:checked ~ .tab-bar label[for="tab_exp_2"], #tab_eq_0:checked ~ .tab-bar-multi label[for="tab_eq_0"], #tab_eq_1:checked ~ .tab-bar-multi label[for="tab_eq_1"], #tab_eq_2:checked ~ .tab-bar-multi label[for="tab_eq_2"], #tab_eq_3:checked ~ .tab-bar-multi label[for="tab_eq_3"], #tab_eq_4:checked ~ .tab-bar-multi label[for="tab_eq_4"], #tab_eq_5:checked ~ .tab-bar-multi label[for="tab_eq_5"], #tab_eq_6:checked ~ .tab-bar-multi label[for="tab_eq_6"] { background: linear-gradient(90deg, rgba(0, 214, 114, 0.22), rgba(0, 214, 114, 0.08)); border-color: rgba(0, 214, 114, 0.52); color: #00FF7F; box-shadow: 0 0 12px rgba(0, 214, 114, 0.15); }#tab_exp_1:checked ~ .tab-panes > .pane-1, #tab_exp_2:checked ~ .tab-panes > .pane-2, #tab_eq_0:checked ~ .tab-panes > .eq-pane-0, #tab_eq_1:checked ~ .tab-panes > .eq-pane-1, #tab_eq_2:checked ~ .tab-panes > .eq-pane-2, #tab_eq_3:checked ~ .tab-panes > .eq-pane-3, #tab_eq_4:checked ~ .tab-panes > .eq-pane-4, #tab_eq_5:checked ~ .tab-panes > .eq-pane-5, #tab_eq_6:checked ~ .tab-panes > .eq-pane-6 { display: block; }#tab_ped_1:checked ~ .tab-bar label[for="tab_ped_1"], #tab_prev_1:checked ~ .tab-bar label[for="tab_prev_1"] { background: linear-gradient(90deg, rgba(255, 159, 28, 0.22), rgba(255, 159, 28, 0.08)); border-color: rgba(255, 159, 28, 0.55); color: #FFD600; }#tab_ped_1:checked ~ .tab-bar label[for="tab_ped_1"] { background: linear-gradient(90deg, rgba(0, 132, 255, 0.24), rgba(0, 132, 255, 0.08)); border-color: rgba(56, 189, 248, 0.55); color: #38bdf8; }#tab_ped_2:checked ~ .tab-bar label[for="tab_ped_2"], #tab_prev_2:checked ~ .tab-bar label[for="tab_prev_2"] { background: linear-gradient(90deg, rgba(0, 214, 114, 0.22), rgba(0, 214, 114, 0.08)); border-color: rgba(0, 214, 114, 0.52); color: #00FF7F; }#tab_ped_1:checked ~ .tab-panes > .pane-1, #tab_ped_2:checked ~ .tab-panes > .pane-2, #tab_prev_1:checked ~ .tab-panes > .pane-1, #tab_prev_2:checked ~ .tab-panes > .pane-2 { display: block; }
 
-#tab_exp_1:checked ~ .tab-bar label[for="tab_exp_1"],
-#tab_exp_2:checked ~ .tab-bar label[for="tab_exp_2"] {
-    background: linear-gradient(90deg, rgba(0, 214, 114, 0.22), rgba(0, 214, 114, 0.08));
-    border-color: rgba(0, 214, 114, 0.52);
-    color: #00FF7F;
-    box-shadow: 0 0 12px rgba(0, 214, 114, 0.15);
-}
-#tab_exp_1:checked ~ .tab-panes > .pane-1,
-#tab_exp_2:checked ~ .tab-panes > .pane-2 { display: block; }
+/* ELEMENTOS DENSOS DE MODAL */.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }.mini { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 8px 11px; text-align: center; }.mini .a { color: #94a3b8; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }.mini .b { color: #ffffff; font-size: 1.22rem; font-weight: 800; margin-top: 2px; line-height: 1.15; }.sec-lbl { color: #cbd5e1; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; margin: 10px 0 6px 0; padding-left: 7px; border-left: 3px solid #38bdf8; display: flex; align-items: center; justify-content: space-between; }.scroll { max-height: 300px; overflow-y: auto; }table.tb { width: 100%; border-collapse: collapse; font-size: 0.77rem; color: #f8fafc; }table.tb th { color: #94a3b8; font-size: 0.64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; text-align: center; padding: 6px 6px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); background: rgba(6, 11, 20, 0.55); }table.tb td { padding: 6px 6px; text-align: center; border-bottom: 1px dashed rgba(148, 163, 184, 0.12); }table.tb th:first-child, table.tb td:first-child { text-align: left; }table.tb tr:last-child td { border-bottom: none; }
 
-#tab_ped_1:checked ~ .tab-bar label[for="tab_ped_1"] {
-    background: linear-gradient(90deg, rgba(0, 132, 255, 0.24), rgba(0, 132, 255, 0.08));
-    border-color: rgba(56, 189, 248, 0.55);
-    color: #38bdf8;
-}
-#tab_ped_2:checked ~ .tab-bar label[for="tab_ped_2"] {
-    background: linear-gradient(90deg, rgba(0, 214, 114, 0.22), rgba(0, 214, 114, 0.08));
-    border-color: rgba(0, 214, 114, 0.52);
-    color: #00FF7F;
-}
-#tab_ped_1:checked ~ .tab-panes > .pane-1,
-#tab_ped_2:checked ~ .tab-panes > .pane-2 { display: block; }
+/* MODAL EXPEDIÇÃO REALIZADA — TURNOS ENRIQUECIDOS */.exp-strip { background: #060b14; border: 1px solid rgba(0, 214, 114, 0.22); border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; }.exp-strip-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 6px; }.shift-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }.shift-card { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; position: relative; }.shift-card.is-live { background: linear-gradient(180deg, rgba(0, 214, 114, 0.11) 0%, #07121e 100%); border: 1.5px solid #00D672; box-shadow: 0 0 16px rgba(0, 214, 114, 0.25), inset 0 0 12px rgba(0, 214, 114, 0.06); }.shift-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }.shift-nm { color: #e2e8f0; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; }.shift-hr { color: #94a3b8; font-size: 0.65rem; font-weight: 600; font-family: 'JetBrains Mono', monospace; }.badge-live { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 999px; background: rgba(0, 214, 114, 0.18); border: 1px solid rgba(0, 214, 114, 0.55); color: #00FF7F; font-size: 0.58rem; font-weight: 800; letter-spacing: 0.3px; white-space: nowrap; }.shift-val { font-size: 1.24rem; font-weight: 800; line-height: 1.15; margin: 1px 0; }.shift-foot { display: flex; justify-content: space-between; align-items: center; font-size: 0.63rem; color: #94a3b8; font-weight: 600; }.dest-empty-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: #060b14; border: 1px dashed rgba(148, 163, 184, 0.22); border-radius: 10px; padding: 9px 12px; font-size: 0.76rem; color: #94a3b8; }
 
-/* ELEMENTOS DENSOS DE MODAL */
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
-.mini {
-    background: #060b14;
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 10px;
-    padding: 8px 11px;
-    text-align: center;
-}
-.mini .a {
-    color: #94a3b8;
-    font-size: 0.66rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-}
-.mini .b {
-    color: #ffffff;
-    font-size: 1.22rem;
-    font-weight: 800;
-    margin-top: 2px;
-    line-height: 1.15;
-}
-.sec-lbl {
-    color: #cbd5e1;
-    font-size: 0.7rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin: 10px 0 6px 0;
-    padding-left: 7px;
-    border-left: 3px solid #38bdf8;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-.scroll { max-height: 300px; overflow-y: auto; }
-table.tb { width: 100%; border-collapse: collapse; font-size: 0.78rem; color: #f8fafc; }
-table.tb th {
-    color: #94a3b8;
-    font-size: 0.65rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    text-align: center;
-    padding: 6px 6px;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
-    background: rgba(6, 11, 20, 0.55);
-}
-table.tb td {
-    padding: 6px 6px;
-    text-align: center;
-    border-bottom: 1px dashed rgba(148, 163, 184, 0.12);
-}
-table.tb th:first-child, table.tb td:first-child { text-align: left; }
-table.tb tr:last-child td { border-bottom: none; }
+/* MODAL PRODUÇÃO DE CELULOSE — CABEÇALHO COMPACTO & LAB CARDS */.prod-top-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }.prod-stat { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }.prod-stat .ps-l { color: #94a3b8; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; }.prod-stat .ps-v { font-size: 1.32rem; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; }.maq-card { background: linear-gradient(180deg, #0e192b 0%, #09111e 100%); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 12px; padding: 11px 13px; margin-bottom: 9px; }.maq-card:last-child { margin-bottom: 0; }.maq-hd { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 9px; }.maq-lines { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.75rem; color: #cbd5e1; }.maq-line-pill { display: inline-flex; align-items: center; gap: 5px; background: #060b14; border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 3px 8px; font-size: 0.72rem; }.lab-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }.lab-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 9px; padding: 8px 9px; display: flex; flex-direction: column; gap: 3px; }.lab-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }.lab-nm { font-size: 0.65rem; font-weight: 800; color: #94a3b8; letter-spacing: 0.4px; }.lab-st { font-size: 0.56rem; font-weight: 800; padding: 1px 5px; border-radius: 4px; text-transform: uppercase; }.lab-val { font-size: 1.38rem; font-weight: 800; line-height: 1.1; margin: 2px 0; }.lab-ref { font-size: 0.62rem; color: #64748b; font-weight: 600; }.maq-ft { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 8px; padding-top: 7px; border-top: 1px dashed rgba(148, 163, 184, 0.14); font-size: 0.72rem; color: #94a3b8; }
 
-/* MODAL EXPEDIÇÃO REALIZADA — TURNOS ENRIQUECIDOS */
-.exp-strip {
-    background: #060b14;
-    border: 1px solid rgba(0, 214, 114, 0.22);
-    border-radius: 10px;
-    padding: 9px 12px;
-    margin-bottom: 10px;
-}
-.exp-strip-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    font-size: 0.78rem;
-    color: #cbd5e1;
-    margin-bottom: 6px;
-}
-.shift-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-}
-.shift-card {
-    background: #060b14;
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 10px;
-    padding: 9px 11px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    position: relative;
-}
-.shift-card.is-live {
-    background: linear-gradient(180deg, rgba(0, 214, 114, 0.11) 0%, #07121e 100%);
-    border: 1.5px solid #00D672;
-    box-shadow: 0 0 16px rgba(0, 214, 114, 0.25), inset 0 0 12px rgba(0, 214, 114, 0.06);
-}
-.shift-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-}
-.shift-nm {
-    color: #e2e8f0;
-    font-size: 0.74rem;
-    font-weight: 800;
-    text-transform: uppercase;
-}
-.shift-hr {
-    color: #94a3b8;
-    font-size: 0.65rem;
-    font-weight: 600;
-    font-family: 'JetBrains Mono', monospace;
-}
-.badge-live {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 6px;
-    border-radius: 999px;
-    background: rgba(0, 214, 114, 0.18);
-    border: 1px solid rgba(0, 214, 114, 0.55);
-    color: #00FF7F;
-    font-size: 0.58rem;
-    font-weight: 800;
-    letter-spacing: 0.3px;
-    white-space: nowrap;
-}
-.shift-val {
-    font-size: 1.24rem;
-    font-weight: 800;
-    line-height: 1.15;
-    margin: 1px 0;
-}
-.shift-foot {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 0.63rem;
-    color: #94a3b8;
-    font-weight: 600;
-}
-.dest-empty-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-    background: #060b14;
-    border: 1px dashed rgba(148, 163, 184, 0.22);
-    border-radius: 10px;
-    padding: 9px 12px;
-    font-size: 0.76rem;
-    color: #94a3b8;
-}
+/* BADGES DE DISPONIBILIDADE DE EQUIPAMENTOS POR CLASSE */.eq-badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 8px; margin-bottom: 10px; }.eq-badge { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 9px; background: #060b14; border: 1px solid rgba(0, 214, 114, 0.34); border-left: 3px solid #00D672; }.eq-badge.is-off { background: rgba(231, 76, 60, 0.08); border-color: rgba(231, 76, 60, 0.48); border-left: 3px solid #E74C3C; }.eq-tag { display: flex; align-items: center; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; font-weight: 800; color: #ffffff; }.eq-meta { font-size: 0.65rem; color: #cbd5e1; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
 
-/* MODAL PRODUÇÃO DE CELULOSE — CABEÇALHO COMPACTO & LAB CARDS */
-.prod-top-bar {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-bottom: 10px;
-}
-.prod-stat {
-    background: #060b14;
-    border: 1px solid rgba(148, 163, 184, 0.18);
-    border-radius: 10px;
-    padding: 8px 12px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-.prod-stat .ps-l {
-    color: #94a3b8;
-    font-size: 0.68rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-}
-.prod-stat .ps-v {
-    font-size: 1.32rem;
-    font-weight: 800;
-    color: #ffffff;
-    font-variant-numeric: tabular-nums;
-}
-.maq-card {
-    background: linear-gradient(180deg, #0e192b 0%, #09111e 100%);
-    border: 1px solid rgba(148, 163, 184, 0.18);
-    border-radius: 12px;
-    padding: 11px 13px;
-    margin-bottom: 9px;
-}
-.maq-card:last-child { margin-bottom: 0; }
-.maq-hd {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 9px;
-}
-.maq-lines {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-    font-size: 0.75rem;
-    color: #cbd5e1;
-}
-.maq-line-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    background: #060b14;
-    border: 1px solid rgba(56, 189, 248, 0.25);
-    border-radius: 6px;
-    padding: 3px 8px;
-    font-size: 0.72rem;
-}
-.lab-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
-}
-.lab-box {
-    background: #060b14;
-    border: 1px solid rgba(148, 163, 184, 0.14);
-    border-radius: 9px;
-    padding: 8px 9px;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-}
-.lab-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-}
-.lab-nm {
-    font-size: 0.65rem;
-    font-weight: 800;
-    color: #94a3b8;
-    letter-spacing: 0.4px;
-}
-.lab-st {
-    font-size: 0.56rem;
-    font-weight: 800;
-    padding: 1px 5px;
-    border-radius: 4px;
-    text-transform: uppercase;
-}
-.lab-val {
-    font-size: 1.38rem;
-    font-weight: 800;
-    line-height: 1.1;
-    margin: 2px 0;
-}
-.lab-ref {
-    font-size: 0.62rem;
-    color: #64748b;
-    font-weight: 600;
-}
-.maq-ft {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 8px;
-    padding-top: 7px;
-    border-top: 1px dashed rgba(148, 163, 184, 0.14);
-    font-size: 0.72rem;
-    color: #94a3b8;
-}
-
-/* BADGES DE DISPONIBILIDADE DE EQUIPAMENTOS */
-.eq-badge-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-    gap: 7px;
-    margin-bottom: 10px;
-}
-.eq-badge {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 7px 10px;
-    border-radius: 8px;
-    background: #060b14;
-    border: 1px solid rgba(0, 214, 114, 0.35);
-    border-left: 3px solid #00D672;
-}
-.eq-badge.is-off {
-    background: rgba(231, 76, 60, 0.08);
-    border-color: rgba(231, 76, 60, 0.48);
-    border-left: 3px solid #E74C3C;
-}
-.eq-tag {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 0.75rem;
-    font-weight: 800;
-    color: #ffffff;
-}
-.eq-meta {
-    font-size: 0.64rem;
-    color: #94a3b8;
-    display: flex;
-    justify-content: space-between;
-    gap: 4px;
-}
-
-/* SCROLLBAR FINA EXECUTIVA (APENAS INTERNA AOS MODAIS) */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #060b14; }
-::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }
-::-webkit-scrollbar-thumb:hover { background: #334155; }
+/* SCROLLBAR FINA EXECUTIVA (APENAS INTERNA AOS MODAIS) */::-webkit-scrollbar { width: 6px; height: 6px; }::-webkit-scrollbar-track { background: #060b14; }::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }::-webkit-scrollbar-thumb:hover { background: #334155; }
 
 /* ==========================================================================
    RESPONSIVIDADE < 1280px (TABLET / JANELA REDUZIDA SEM QUEBRA DE ABAS)
    ========================================================================== */
-@media (max-width: 1279px) {
-    #app {
-        display: flex;
-        flex-direction: column;
-        min-height: 100vh;
-        width: 100%;
-    }
-    .sb {
-        position: sticky;
-        top: 0;
-        width: 100%;
-        height: auto;
-        border-right: none;
-        border-bottom: 1px solid rgba(0, 214, 114, 0.22);
-        padding: 8px 12px;
-        gap: 8px;
-    }
-    .sb-logo {
-        margin-bottom: 0;
-        padding-bottom: 6px;
-        justify-content: space-between;
-    }
-    .sb-nav {
-        flex-direction: row;
-        justify-content: flex-start;
-        overflow-x: auto;
-        gap: 6px;
-        padding-bottom: 2px;
-    }
-    .sb-st { display: none; }
-    .dash {
-        padding: 10px 12px 24px 12px;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-    }
-    .hd {
-        grid-template-columns: 1fr;
-        justify-items: center;
-        padding: 10px 12px;
-        gap: 8px;
-    }
-    .hd-left, .hd-right-wrap { justify-self: center; flex-wrap: wrap; justify-content: center; }
-    .r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .r3 { grid-template-columns: 1fr; }
-    .r4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .chart-wrap { min-height: 220px; }
-    .lab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .shift-grid { grid-template-columns: 1fr; }
+@media (max-width: 1279px) {#app { display: flex; flex-direction: column; min-height: 100vh; width: 100%; }.sb { position: sticky; top: 0; width: 100%; height: auto; border-right: none; border-bottom: 1px solid rgba(0, 214, 114, 0.22); padding: 8px 12px; gap: 8px; }.sb-logo { margin-bottom: 0; padding-bottom: 6px; justify-content: space-between; }.sb-nav { flex-direction: row; justify-content: flex-start; overflow-x: auto; gap: 6px; padding-bottom: 2px; }.sb-st { display: none; }.dash { padding: 10px 12px 54px 12px; display: flex; flex-direction: column; gap: 10px; }.hd { grid-template-columns: 1fr; justify-items: center; padding: 10px 12px; gap: 8px; }.hd-left, .hd-right-wrap { justify-self: center; flex-wrap: wrap; justify-content: center; }.r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.r3 { grid-template-columns: 1fr; }.r4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.chart-wrap { min-height: 220px; }.lab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.shift-grid { grid-template-columns: 1fr; }
 }
 </style>
 """
@@ -2481,7 +1326,7 @@ leg_inline = (
     '</span>'
 )
 
-# ---------- STATUS DA OPERAÇÃO (COM TURNO EM OPERAÇÃO + LINHAS A/B/C/D, SEM TELEMETRIA) ----------
+# ---------- STATUS DA OPERAÇÃO (SEM TRANSBORDO — 7 LINHAS UNIFORMES) ----------
 cor_baf = "#00D672" if not lst_pend else "#E74C3C"
 n_prod_ok = "Operacional" if prod_hoje_calc > 0 and not any(m.get("desclassificando") for m in dados_maquinas.values() if m) else ("Atenção" if prod_hoje_calc > 0 else "Parado")
 
@@ -2510,56 +1355,107 @@ st_html = (
         f'<div class="row"><span><span class="dot" style="background:{c};width:7px;height:7px;margin-right:6px;"></span>{n}</span>{pill(t, c)}</div>'
         for n, t, c in st_rows
     )
-    + f'<div class="row"><span>🔁 Transbordo</span>{pill(status_transbordo, "#17253b", "#e2e8f0")}</div>'
-    '</div>'
+    + '</div>'
 )
 
-# ---------- INDICADORES PRINCIPAIS (4 MINI-CARDS ESTRUTURADOS 2x2 COM CONTEXTO ABSOLUTO) ----------
+# ---------- INDICADORES PRINCIPAIS (4 MINI-CARDS ESTRUTURADOS 2x2) ----------
 ind_html = (
     '<div class="ind-grid">'
     + ind_card("🏭", "Meta Produção", pct_prod, "#38bdf8", f"{fmt(prod_hoje_calc)} / {fmt(prev_prod)} t")
     + ind_card("🚚", "Meta Expedição", pct_prog, "#00D672", f"{fmt(vol_hoje)} / {fmt(prev_carr)} t")
-    + ind_card("🚜", "Disponib. Equipamentos", disp_frota, "#a78bfa", f"{total_online} / {total_frota} equip.")
+    + ind_card("🚜", "Disponib. Equip.", disp_frota, "#a78bfa", f"{total_online} / {total_frota} equip.")
     + ind_card("🩺", "Conform. Bafômetro", conf_baf, cor_baf, f"{aprov_baf_total} / {total_baf} aprov.")
     + '</div>'
 )
 
-# ---------- ÚLTIMAS ATUALIZAÇÕES & LOGS ----------
-if not df_logs.empty:
-    ult_items = ""
-    for _, rl in df_logs.head(4).iterrows():
-        ev = str(rl["EVENTO"])
-        h = str(rl["DATA_HORA"]).split(" ")[-1][:5]
-        c = "#E74C3C" if any(x in ev.upper() for x in ["ERRO", "FALHA", "CRÍTICO", "❌", "🚨"]) else ("#FF9F1C" if "⚠️" in ev else "#00D672")
-        ult_items += f'<div class="log-row"><span class="dot" style="background:{c};width:7px;height:7px;"></span><span class="log-tm">{esc(h)}</span><span class="log-ev">{esc(ev[:68])}</span></div>'
-    ult_html = f'<div class="spread-rows">{ult_items}</div>'
+# ---------- CARD E MODAL PREVENTIVA & INSPEÇÃO (4º CARD DA .r4 + MODAL #md-prev) ----------
+top_crit_prev = sorted(
+    [e for e in lista_preventiva_inspecao if e["sev"] <= 3],
+    key=lambda e: (e["sev"], 0 if e["ordem_tipo"] == 0 else 1, e["ordem_tipo"], e["foco_saldo"], e["tag"])
+)[:4]
+
+if top_crit_prev:
+    linhas_card_prev = '<div class="spread-rows">' + "".join(
+        f'<div class="prev-row">'
+        f'<span class="prev-tag">{esc(e["tag"])}</span>'
+        f'<span class="prev-hm">{esc(e["horim"])} / {esc(e["foco_meta"])}</span>'
+        f'<span class="prev-badge" style="color:{e["foco_cor"]};background:{e["foco_bg"]};">{esc(e["foco_tipo"])} {esc(e["foco_st"])}</span>'
+        f'</div>'
+        for e in top_crit_prev
+    ) + '</div>'
 else:
-    ult_html = '<div style="color:#64748b;font-size:.76rem;margin:auto 0;">Sem logs recentes disponíveis.</div>'
+    linhas_card_prev = '<div style="color:#64748b;font-size:.74rem;margin:auto 0;">Sem leituras de preventiva/inspeção.</div>'
+
+prev_card_corpo = (
+    f'<div class="prev-kpi-strip">'
+    f'<div class="prev-kpi-box" style="--c:#E74C3C;"><span>Crít.</span><b class="prev-cnt">{qtd_prev_crit}</b></div>'
+    f'<div class="prev-kpi-box" style="--c:#FFD600;"><span>Atenç.</span><b class="prev-cnt">{qtd_prev_atenc}</b></div>'
+    f'<div class="prev-kpi-box" style="--c:#00D672;"><span>Em Dia</span><b class="prev-cnt">{qtd_prev_emdia}</b></div>'
+    f'</div>'
+    f'{linhas_card_prev}'
+)
 
 
-def logs_modal_html():
-    if df_logs.empty:
-        return '<div style="color:#94a3b8;padding:12px;text-align:center;font-size:.8rem;">Nenhum log disponível (aba Live_Logs_Core sem dados ou sem acesso).</div>'
-    qtd = int(df_logs["EVENTO"].apply(eh_erro_real).sum())
-    out = (
-        f'<div style="display:flex;justify-content:space-between;align-items:center;color:#cbd5e1;font-size:.78rem;margin-bottom:8px;">'
-        f'<span>Últimos <b>{len(df_logs)}</b> eventos sincronizados</span>'
-        f'<span>Erros críticos: <b style="color:{"#E74C3C" if qtd else "#00D672"};">{qtd}</b></span></div>'
-        f'<div class="scroll" style="max-height:58vh;">'
-    )
-    for _, r in df_logs.iterrows():
-        ev, mod = str(r["EVENTO"]), str(r["MODULO"])
-        h = str(r["DATA_HORA"]).split(" ")[-1]
-        if eh_erro_real(ev) or any(x in ev.upper() for x in ["❌", "🚨"]): bc, tc, bg = "#EF4444", "#FCA5A5", "#1f0d10"
-        elif any(x in ev.upper() for x in ["⚠️", "ATENÇÃO", "PAUSA"]): bc, tc, bg = "#F59E0B", "#FDE68A", "#1f1608"
-        elif "✅" in ev: bc, tc, bg = "#10B981", "#A7F3D0", "#071913"
-        else: bc, tc, bg = "#1e3a5f", "#CBD5E1", "#060b14"
-        out += (
-            f'<div style="background:{bg};border-left:3px solid {bc};border-radius:6px;padding:5px 9px;margin-bottom:4px;font-family:\'JetBrains Mono\',monospace;font-size:.73rem;">'
-            f'<span style="color:#64748B;">[{esc(h)}]</span> <b style="color:#38bdf8;">[{esc(mod)}]</b> <span style="color:{tc};">{esc(ev)}</span></div>'
+def _tabela_manut_modal(itens, modo="prev"):
+    if not itens:
+        return '<div class="dest-empty-bar"><span>Nenhum equipamento monitorado nesta categoria.</span></div>'
+    h_meta = "Meta Prev." if modo == "prev" else "Meta 125h"
+    linhas = ""
+    for e in itens:
+        meta_v = e["meta_prev"] if modo == "prev" else e["meta_insp"]
+        alerta_v = e["alerta_prev"] if modo == "prev" else e["alerta_insp"]
+        st_v = e["st_prev"] if modo == "prev" else e["st_insp"]
+        cor_v = e["cor_prev"] if modo == "prev" else e["cor_insp"]
+        bg_v = e["bg_prev"] if modo == "prev" else e["bg_insp"]
+        sev_v = e["sev_prev"] if modo == "prev" else e["sev_insp"]
+        row_bg = "background:rgba(231,76,60,0.06);" if sev_v <= 1 else ("background:rgba(255,214,0,0.04);" if sev_v == 2 else "")
+        linhas += (
+            f'<tr style="{row_bg}">'
+            f'<td><b class="mono">{esc(e["tag"])}</b></td>'
+            f'<td style="color:#94a3b8;font-size:.72rem;">{esc(e["tipo"])}</td>'
+            f'<td class="mono" style="color:#38bdf8;">{esc(e["horim"])}</td>'
+            f'<td class="mono" style="color:#cbd5e1;">{esc(meta_v)}</td>'
+            f'<td style="color:{cor_v};font-weight:700;">{esc(alerta_v)}</td>'
+            f'<td><span class="prev-badge" style="color:{cor_v};background:{bg_v};">{esc(st_v)}</span></td>'
+            f'</tr>'
         )
-    return out + '</div>'
+    return (
+        f'<div class="scroll" style="max-height:50vh;">'
+        f'<table class="tb"><tr><th>TAG</th><th>Tipo</th><th>Horím. Atual</th><th>{h_meta}</th><th>Alerta</th><th>Status</th></tr>'
+        f'{linhas}</table></div>'
+    )
 
+
+ord_prev_tab = sorted(
+    lista_preventiva_inspecao,
+    key=lambda e: (e["sev_prev"], 0 if e["ordem_tipo"] == 0 else 1, e["ordem_tipo"], e["saldo_prev_num"], e["tag"])
+)
+ord_insp_tab = sorted(
+    lista_preventiva_inspecao,
+    key=lambda e: (e["sev_insp"], 0 if e["ordem_tipo"] == 0 else 1, e["ordem_tipo"], e["saldo_insp_num"], e["tag"])
+)
+qtd_alertas_prev_tab = sum(1 for e in lista_preventiva_inspecao if e["sev_prev"] <= 2)
+qtd_alertas_insp_tab = sum(1 for e in lista_preventiva_inspecao if e["sev_insp"] <= 2)
+
+prev_modal_html = (
+    f'<div class="cols" style="margin-bottom:10px;">'
+    f'<div class="mini" style="border-color:rgba(231,76,60,0.45);"><div class="a" style="color:#E74C3C;">Vencidos / Críticos</div><div class="b" style="color:#E74C3C;">{qtd_prev_crit}</div></div>'
+    f'<div class="mini" style="border-color:rgba(255,214,0,0.45);"><div class="a" style="color:#FFD600;">Próximos / Atenção</div><div class="b" style="color:#FFD600;">{qtd_prev_atenc}</div></div>'
+    f'<div class="mini" style="border-color:rgba(0,214,114,0.45);"><div class="a" style="color:#00D672;">Em Dia</div><div class="b" style="color:#00D672;">{qtd_prev_emdia}</div></div>'
+    f'<div class="mini"><div class="a">Monitorados</div><div class="b">{len(lista_preventiva_inspecao)}</div></div>'
+    f'</div>'
+    f'<div class="css-tabs">'
+    f'<input type="radio" name="tab_prev_grp" id="tab_prev_1" checked>'
+    f'<input type="radio" name="tab_prev_grp" id="tab_prev_2">'
+    f'<div class="tab-bar">'
+    f'<label class="tab-btn" for="tab_prev_1">🛠️ Preventiva ({qtd_alertas_prev_tab} alertas)</label>'
+    f'<label class="tab-btn" for="tab_prev_2">📋 Inspeção ({qtd_alertas_insp_tab} alertas)</label>'
+    f'</div>'
+    f'<div class="tab-panes">'
+    f'<div class="tab-pane pane-1">{_tabela_manut_modal(ord_prev_tab, "prev")}</div>'
+    f'<div class="tab-pane pane-2">{_tabela_manut_modal(ord_insp_tab, "insp")}</div>'
+    f'</div></div>'
+)
 
 # ---------- MODAL PÁTIO DA FÁBRICA (DESTINOS DIRETAMENTE VISÍVEIS) ----------
 patio_html = ""
@@ -2855,43 +1751,64 @@ est_html = (
     f'<div class="scroll" style="max-height:40vh;"><table class="tb"><tr><th>Material</th><th>Classe</th><th style="text-align:right;">Volume</th></tr>{linhas_est}</table></div>'
 )
 
-# ---------- MODAL DISPONIBILIDADE DE EQUIPAMENTOS (BADGES VERDES E VERMELHAS + PREVENTIVA) ----------
-if equip_indisponiveis:
-    badges_indisp = '<div class="eq-badge-grid">' + "".join(
-        f'<div class="eq-badge is-off">'
-        f'<div class="eq-tag"><span>🔴 {esc(e["tag"])}</span><span style="color:#ff8080;font-size:.62rem;">INDISP.</span></div>'
-        f'<div class="eq-meta"><span>{esc(e["tipo"])}</span><b style="color:#FCA5A5;">{esc(e["st_label"])}</b></div>'
-        f'</div>'
-        for e in equip_indisponiveis
-    ) + '</div>'
-else:
-    badges_indisp = '<div class="dest-empty-bar" style="margin-bottom:10px;border-color:rgba(0,214,114,0.28);color:#00D672;"><span>✅ Nenhum equipamento indisponível ou em manutenção no momento.</span></div>'
+# ---------- MODAL DISPONIBILIDADE DE EQUIPAMENTOS (SEGREGADO POR TIPO COM ABAS CSS) ----------
+grupos_equip = {}
+for eq in frota:
+    grupos_equip.setdefault(eq["cls_id"], []).append(eq)
 
-if equip_disponiveis:
-    badges_disp = '<div class="eq-badge-grid">' + "".join(
-        f'<div class="eq-badge">'
-        f'<div class="eq-tag"><span>🟢 {esc(e["tag"])}</span><span style="color:#00FF7F;font-size:.6rem;">ONLINE</span></div>'
-        f'<div class="eq-meta"><span>{esc(e["tipo"])}</span><b style="color:#cbd5e1;">{esc(e["st_label"])}</b></div>'
-        f'</div>'
-        for e in equip_disponiveis
-    ) + '</div>'
-else:
-    badges_disp = '<div class="dest-empty-bar" style="margin-bottom:10px;"><span>Aguardando leitura de equipamentos disponíveis...</span></div>'
+abas_equip_ativas = []
+for cls_id, ico_c, nome_c in CLASSES_EQUIP_ORDEM:
+    if grupos_equip.get(cls_id):
+        abas_equip_ativas.append((cls_id, ico_c, nome_c, grupos_equip[cls_id]))
+if grupos_equip.get("outros"):
+    abas_equip_ativas.append(("outros", "⚙️", "Outros", grupos_equip["outros"]))
 
-crit = sorted([e for e in frota if e["sev"] <= 2], key=lambda e: (e["sev"], ordem_tipo(e["tipo"]), e["tag"]))
-bloco_prev_crit = ""
-if crit:
-    linhas_crit = "".join(
-        f'<tr><td>{"🔴" if e["off"] else "🟢"} <b>{esc(e["tag"])}</b></td>'
-        f'<td class="mono" style="color:#38bdf8;">{esc(e["horim"])}</td>'
-        f'<td style="color:{cor_alerta(e["a_prev"])};font-weight:800;">{esc(e["a_prev"])}</td>'
-        f'<td style="color:{cor_alerta(e["a_insp"])};font-weight:800;">{esc(e["a_insp"])}</td></tr>'
-        for e in crit
+if abas_equip_ativas:
+    radios_eq = ""
+    labels_eq = ""
+    panes_eq = ""
+    for idx_e, (cls_id, ico_c, nome_c, lista_c) in enumerate(abas_equip_ativas):
+        chk = " checked" if idx_e == 0 else ""
+        radios_eq += f'<input type="radio" name="tab_eq_grp" id="tab_eq_{idx_e}"{chk}>'
+        labels_eq += f'<label class="tab-btn" for="tab_eq_{idx_e}">{ico_c} {esc(nome_c)} ({len(lista_c)})</label>'
+
+        indisp_c = [x for x in lista_c if x["off"]]
+        disp_c = [x for x in lista_c if not x["off"]]
+
+        bloco_c = ""
+        if indisp_c:
+            cards_ind = '<div class="eq-badge-grid">' + "".join(
+                f'<div class="eq-badge is-off">'
+                f'<div class="eq-tag"><span>🔴 {esc(e["tag"])}</span><span style="color:#ff8080;font-size:.6rem;">INDISP.</span></div>'
+                f'<div class="eq-meta"><span style="color:#FCA5A5;">{esc(e["st_label"])}</span></div>'
+                f'</div>'
+                for e in indisp_c
+            ) + '</div>'
+            bloco_c += f'<div class="sec-lbl" style="border-color:#E74C3C;margin-top:2px;"><span>🔴 Indisponíveis / Manutenção ({len(indisp_c)})</span></div>{cards_ind}'
+
+        if disp_c:
+            cards_ok = '<div class="eq-badge-grid">' + "".join(
+                f'<div class="eq-badge">'
+                f'<div class="eq-tag"><span>🟢 {esc(e["tag"])}</span><span style="color:#00FF7F;font-size:.6rem;">ONLINE</span></div>'
+                f'<div class="eq-meta"><span>{esc(e["st_label"])}</span></div>'
+                f'</div>'
+                for e in disp_c
+            ) + '</div>'
+            bloco_c += f'<div class="sec-lbl" style="border-color:#00D672;margin-top:{"2px" if not indisp_c else "8px"};"><span>🟢 Disponíveis / Em Operação ({len(disp_c)})</span></div>{cards_ok}'
+        else:
+            bloco_c += '<div class="dest-empty-bar"><span>Nenhum equipamento disponível nesta classe no momento.</span></div>'
+
+        panes_eq += f'<div class="tab-pane eq-pane-{idx_e}">{bloco_c}</div>'
+
+    abas_equip_html = (
+        f'<div class="css-tabs">'
+        f'{radios_eq}'
+        f'<div class="tab-bar-multi">{labels_eq}</div>'
+        f'<div class="tab-panes">{panes_eq}</div>'
+        f'</div>'
     )
-    bloco_prev_crit = (
-        f'<div class="sec-lbl" style="border-color:#FFD600;">Alertas Críticos de Preventiva / Inspeção ({len(crit)})</div>'
-        f'<div class="scroll" style="max-height:180px;"><table class="tb"><tr><th>TAG</th><th>Horím.</th><th>Preventiva</th><th>Inspeção</th></tr>{linhas_crit}</table></div>'
-    )
+else:
+    abas_equip_html = '<div class="dest-empty-bar"><span>Aguardando leitura da aba Disponibilidade_Equipamentos...</span></div>'
 
 txt_prev = f"Base {hora_base_equip.split(' ')[1][:5]}" if hora_base_equip and " " in hora_base_equip else ""
 fr_html = (
@@ -2899,13 +1816,9 @@ fr_html = (
     f'<div class="mini" style="border-color:rgba(167,139,250,0.4);"><div class="a" style="color:#a78bfa;">Disponibilidade</div><div class="b" style="color:#a78bfa;">{disp_frota:.0f}%</div></div>'
     f'<div class="mini" style="border-color:rgba(0,214,114,0.4);"><div class="a" style="color:#00D672;">Disponíveis</div><div class="b" style="color:#00D672;">{total_online}</div></div>'
     f'<div class="mini" style="border-color:rgba(231,76,60,0.4);"><div class="a" style="color:#E74C3C;">Indisponíveis</div><div class="b" style="color:#E74C3C;">{total_offline}</div></div>'
-    f'<div class="mini"><div class="a">Prev. Críticas</div><div class="b" style="color:#FFD600;">{qtd_criticos}</div></div>'
+    f'<div class="mini" style="border-color:rgba(255,214,0,0.4);"><div class="a" style="color:#FFD600;">Prev. Críticas</div><div class="b" style="color:#FFD600;">{qtd_criticos}</div></div>'
     f'</div>'
-    f'<div class="sec-lbl" style="border-color:#E74C3C;margin-top:2px;"><span>🔴 Equipamentos Indisponíveis / Offline / Manutenção ({total_offline})</span></div>'
-    f'{badges_indisp}'
-    f'<div class="sec-lbl" style="border-color:#00D672;"><span>🟢 Equipamentos Disponíveis / Em Operação ({total_online})</span></div>'
-    f'{badges_disp}'
-    f'{bloco_prev_crit}'
+    f'{abas_equip_html}'
 )
 
 
@@ -2968,6 +1881,7 @@ menu_c = [
     ("md-exp", "🚚", "Expedição", False),
     ("md-patio", "🏢", "Pátio", False),
     ("md-frota", "🚜", "Disponib. Equip.", False),
+    ("md-prev", "🔧", "Preventiva", False),
     ("md-baf", "🩺", "Bafômetro", False),
     ("md-ped", "📑", "Pedidos", False),
     ("md-est", "📦", "Estoque", False),
@@ -3025,7 +1939,7 @@ kpis_c = (
     ktile("md-prod", "Produção Hoje", "🏭", fmt(prod_hoje_calc), "t", f"Prev. 24h: {fmt(prev_prod)} t", "#38bdf8", pct_prod) +
     ktile("md-exp", "Expedição Hoje", "🚚", fmt(vol_hoje), "t", f"Prev. 24h: {fmt(prev_carr)} t", "#00D672", pct_prog) +
     ktile("md-patio", "Pátio Atual", "🏗️", fmt(vol_patio_disponivel), "t", f"{total_veiculos_fisicos} veículos físicos", "#FF9F1C") +
-    ktile("md-frota", "Disponibilidade de Equipamentos", "🚜", f"{disp_frota:.0f}", "%", f"{total_online}/{total_frota} disp. • {total_offline} manut.", "#a78bfa", disp_frota) +
+    ktile("md-frota", "Disponib. Equipamentos", "🚜", f"{disp_frota:.0f}", "%", f"{total_online}/{total_frota} disp. • {total_offline} manut.", "#a78bfa", disp_frota) +
     ktile("md-baf", "Bafômetro", "🩺", f"{conf_baf:.0f}", "%", f"{len(lst_pend)} pendências", cor_baf, conf_baf)
 )
 
@@ -3034,7 +1948,7 @@ grafico_tile = tile("md-exp", "Evolução Operacional", "📊", f'<div class="ch
 status_tile = box("Status da Operação", "🚚", st_html)
 ind_tile = box("Indicadores Principais", "🎯", ind_html)
 
-# FILEIRA 3: OS 4 CARDS INFERIORES (SEM TELEMETRIA — 100% VISÍVEIS SEM CORTES)
+# FILEIRA 3: OS 4 CARDS INFERIORES (PEDIDOS, ESTOQUE, PROD vs EXP, PREVENTIVA & INSPEÇÃO)
 n_fim = sum(1 for i in pedidos_transf + pedidos_mi if i["is_fim"])
 ped_tile = tile(
     "md-ped", "Pedidos ZLE087", "📑",
@@ -3071,19 +1985,20 @@ ano_tile = tile(
     "rgba(56, 189, 248, 0.28)"
 )
 
-logs_tile = tile("md-logs", "Últimas Atualizações", "📋", ult_html)
+cor_borda_prev = "rgba(231, 76, 60, 0.42)" if qtd_prev_crit > 0 else ("rgba(255, 214, 0, 0.38)" if qtd_prev_atenc > 0 else "rgba(0, 214, 114, 0.28)")
+prev_tile = tile("md-prev", "Preventiva & Inspeção", "🔧", prev_card_corpo, cor_borda_prev)
 
-# MODAIS EXECUTIVOS COMPACTOS (SEM md-tele)
+# MODAIS EXECUTIVOS COMPACTOS
 modais = (
     modal("md-prod", "Produção de Celulose", "🏭", prod_resumo + prod_html, "rgba(255, 214, 0, 0.38)", sec_id="sec-prod") +
     modal("md-exp", "Expedição Realizada", "🚚", exp_html, "rgba(0, 214, 114, 0.42)", sec_id="sec-exp") +
     modal("md-patio", "Pátio da Fábrica", "🏭", patio_resumo + patio_html, "rgba(56, 169, 255, 0.40)", txt_pat, sec_id="sec-patio") +
     modal("md-frota", "Disponibilidade de Equipamentos", "🚜", fr_html, "rgba(167, 139, 250, 0.45)", txt_prev, sec_id="sec-frota") +
+    modal("md-prev", "Gestão de Preventiva & Inspeção", "🔧", prev_modal_html, "rgba(255, 159, 28, 0.45)", txt_base_prev, sec_id="sec-prev") +
     modal("md-baf", "Auditoria Bafômetro (H&S)", "🩺", baf_html, cor_baf, txt_baf, sec_id="sec-baf") +
     modal("md-ped", "Análise de Pedidos (ZLE087)", "📑", ped_html, "rgba(0, 132, 255, 0.42)", txt_ped) +
     modal("md-est", "Estoque Físico no Armazém", "📦", est_html, "rgba(0, 255, 127, 0.38)", sec_id="sec-est") +
-    modal("md-ano", "Comparativo Produção vs Expedição", "📊", ano_html, "rgba(56, 189, 248, 0.40)", txt_ano, sec_id="sec-ano") +
-    modal("md-logs", "Console de Logs do Core", "🛠️", logs_modal_html(), "rgba(56, 189, 248, 0.35)")
+    modal("md-ano", "Comparativo Produção vs Expedição", "📊", ano_html, "rgba(56, 189, 248, 0.40)", txt_ano, sec_id="sec-ano")
 )
 
 splash_c = """
@@ -3105,9 +2020,10 @@ render_html(f"""
     {header_c}
     <section class="r2">{kpis_c}</section>
     <section class="r3">{grafico_tile}{status_tile}{ind_tile}</section>
-    <section class="r4">{ped_tile}{est_tile}{ano_tile}{logs_tile}</section>
+    <section class="r4">{ped_tile}{est_tile}{ano_tile}{prev_tile}</section>
   </main>
 </div>
 {modais}
 {splash_c}
+<div class="st-badge-shield" aria-hidden="true"></div>
 """)
