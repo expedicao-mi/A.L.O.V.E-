@@ -85,7 +85,7 @@
       } catch (e) {}
       frame.src = urlInicial.toString();
 
-      // 2. Escuta a A.L.O.V.E para salvar ou apagar o token permanentemente
+      // 2. Escuta a A.L.O.V.E para salvar, apagar ou devolver o token permanentemente
       window.addEventListener("message", function (event) {
         if (!event.data || typeof event.data !== "object") return;
         try {
@@ -93,6 +93,11 @@
             localStorage.setItem(STORAGE_KEY, String(event.data.token));
           } else if (event.data.type === "ALOVE_CLEAR_TOKEN") {
             localStorage.removeItem(STORAGE_KEY);
+          } else if (event.data.type === "ALOVE_REQUEST_TOKEN") {
+            const tkAtual = localStorage.getItem(STORAGE_KEY);
+            if (tkAtual && event.source) {
+              event.source.postMessage({ type: "ALOVE_TOKEN_RESPONSE", token: tkAtual }, "*");
+            }
           }
         } catch (e) {}
       });
