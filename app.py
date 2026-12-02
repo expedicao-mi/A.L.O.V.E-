@@ -53,7 +53,10 @@ if "bafometro_autenticado" not in st.session_state:
 # ==============================================================================
 if st.query_params.get("refresh") == "1":
     st.cache_data.clear()
+    tk_preservar = st.query_params.get("auth_tk", "")
     st.query_params.clear()
+    if tk_preservar:
+        st.query_params["auth_tk"] = tk_preservar
     st.session_state.pop("splash_exibida", None)
 
 if "splash_exibida" not in st.session_state and not st.query_params.get("print_card"):
@@ -487,15 +490,17 @@ if "mobile_autenticado" not in st.session_state:
 if "usuario_logado_mobile" not in st.session_state:
     st.session_state.usuario_logado_mobile = ""
 
-# 1. Valida token vindo do localStorage do aparelho
+# 1. Valida token vindo do localStorage / wrapper do aparelho
 token_url = st.query_params.get("auth_tk", "")
-if not st.session_state.mobile_autenticado and token_url:
+if token_url:
     u_ok = _validar_token_aparelho(token_url)
     if u_ok:
-        st.session_state.mobile_autenticado = True
-        st.session_state.usuario_logado_mobile = u_ok.upper()
-        st.query_params.clear()
-        st.rerun()
+        st.session_state.token_ativo_mobile = token_url
+        if not st.session_state.mobile_autenticado:
+            st.session_state.mobile_autenticado = True
+            st.session_state.usuario_logado_mobile = u_ok.upper()
+            st.query_params.clear()
+            st.rerun()
 
 # 2. Se não autenticado, resgata token do storage local OU solicita ao wrapper (GitHub Pages)
 if not st.session_state.mobile_autenticado:
@@ -608,6 +613,7 @@ if not st.session_state.mobile_autenticado:
                 tk_novo = _gerar_token_aparelho(u_dig, s_dig)
                 st.session_state.mobile_autenticado = True
                 st.session_state.usuario_logado_mobile = u_dig.upper()
+                st.session_state.token_ativo_mobile = tk_novo
                 st.session_state["salvar_tk_local"] = tk_novo
                 st.rerun()
             else:
@@ -1589,7 +1595,7 @@ html_status_sistema = f"""
                 </div>
 
                 <div style="display: flex; align-items: center; gap: 8px;">
-                    <a href="?refresh=1" target="_self" onclick="event.stopPropagation(); document.body.insertAdjacentHTML('beforeend', '<div style=\'position:fixed;inset:0;background:#050911;z-index:99999999;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;\'><div style=\'font-size:2.8rem;font-weight:900;color:#00D672;letter-spacing:6px;text-shadow:0 0 20px rgba(0,214,114,0.6);\'>A.L.O.V.E</div><div style=\'font-size:0.82rem;font-weight:700;color:#94a3b8;letter-spacing:2.2px;text-transform:uppercase;\'>Assistente Virtual da Expedição</div></div>');" 
+                    <a href="?refresh=1&auth_tk={urllib.parse.quote(str(st.session_state.get('token_ativo_mobile', '')))}" target="_self" onclick="event.stopPropagation(); document.body.insertAdjacentHTML('beforeend', '<div style=\'position:fixed;inset:0;background:#050911;z-index:99999999;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;\'><div style=\'font-size:2.8rem;font-weight:900;color:#00D672;letter-spacing:6px;text-shadow:0 0 20px rgba(0,214,114,0.6);\'>A.L.O.V.E</div><div style=\'font-size:0.82rem;font-weight:700;color:#94a3b8;letter-spacing:2.2px;text-transform:uppercase;\'>Assistente Virtual da Expedição</div></div>');" 
                        style="width: 38px; height: 38px; border: 1.5px solid #00b4ff; border-radius: 10px; background: #070d18; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; color: #ffffff; text-decoration: none; box-shadow: 0 0 10px rgba(0, 180, 255, 0.25);">
                        🔄
                     </a>
