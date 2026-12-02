@@ -503,13 +503,22 @@ if not st.session_state.mobile_autenticado:
     <script>
     (function() {
         try {
-            const tk = window.parent.localStorage.getItem('alove_mobile_auth_tk');
+            const tk = window.localStorage.getItem('alove_mobile_auth_tk');
             const urlAtual = new URL(window.parent.location.href);
             if (tk && !urlAtual.searchParams.get('auth_tk') && !urlAtual.searchParams.get('logout')) {
                 urlAtual.searchParams.set('auth_tk', tk);
                 window.parent.location.replace(urlAtual.toString());
             }
-        } catch (e) {}
+        } catch (e) {
+            try {
+                const tkFallback = window.localStorage.getItem('alove_mobile_auth_tk');
+                const urlFrame = new URL(window.location.href);
+                if (tkFallback && !urlFrame.searchParams.get('auth_tk') && !urlFrame.searchParams.get('logout')) {
+                    urlFrame.searchParams.set('auth_tk', tkFallback);
+                    window.location.replace(urlFrame.toString());
+                }
+            } catch (err) {}
+        }
     })();
     </script>
     """, height=0)
