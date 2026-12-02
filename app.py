@@ -16,10 +16,24 @@ import gspread
 
 
 # ==============================================================================
-# ⚙️ CONFIGURAÇÃO DA PÁGINA
+# ⚙️ CONFIGURAÇÃO DA PÁGINA (COMPATÍVEL COM REPOSITÓRIO 100% PRIVADO)
 # ==============================================================================
-LOGO_ALOVE_URL = "https://raw.githubusercontent.com/expedicao-mi/A.L.O.V.E-/main/app_icon.png"
-BANNER_TOPO_URL = "https://raw.githubusercontent.com/expedicao-mi/A.L.O.V.E-/main/logo_alove.jpg?v=99"
+import os
+import base64
+import hmac
+import hashlib
+
+def _img_local_b64(caminho_arq: str, mime: str, url_fallback: str) -> str:
+    if os.path.exists(caminho_arq):
+        try:
+            with open(caminho_arq, "rb") as f_img:
+                return f"data:{mime};base64,{base64.b64encode(f_img.read()).decode('ascii')}"
+        except Exception:
+            pass
+    return url_fallback
+
+LOGO_ALOVE_URL = _img_local_b64("app_icon.png", "image/png", "https://raw.githubusercontent.com/expedicao-mi/A.L.O.V.E-/main/app_icon.png")
+BANNER_TOPO_URL = _img_local_b64("logo_alove.jpg", "image/jpeg", "https://raw.githubusercontent.com/expedicao-mi/A.L.O.V.E-/main/logo_alove.jpg?v=99")
 SENHA_BAFOMETRO = "1000"
 
 st.set_page_config(
@@ -421,6 +435,183 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
+# ==============================================================================
+# 🔐 PORTÃO DE LOGIN PERSISTENTE (ARQUIVO usuarios.txt + MEMÓRIA DO APARELHO)
+# ==============================================================================
+CHAVE_ASSINATURA_MOBILE = "ALOVE_ELDORADO_TL_2026_PRIVADO"
+
+def _carregar_mapa_usuarios_txt() -> dict:
+    """Lê usuario:senha do arquivo usuarios.txt no repositório privado."""
+    mapa = {}
+    if os.path.exists("usuarios.txt"):
+        try:
+            with open("usuarios.txt", "r", encoding="utf-8") as f_u:
+                for linha in f_u:
+                    ln = linha.strip()
+                    if not ln or ln.startswith("#"):
+                        continue
+                    sep = ":" if ":" in ln else ("=" if "=" in ln else (";" if ";" in ln else None))
+                    if sep:
+                        u_part, s_part = ln.split(sep, 1)
+                        u_clean = u_part.strip().lower()
+                        s_clean = s_part.strip()
+                        if u_clean and s_clean:
+                            mapa[u_clean] = s_clean
+        except Exception:
+            pass
+    if not mapa:
+        mapa = {"cristiano": "1000"}
+    return mapa
+
+def _gerar_token_aparelho(usuario_limpo: str, senha_limpa: str) -> str:
+    assinatura = hmac.new(
+        CHAVE_ASSINATURA_MOBILE.encode("utf-8"),
+        f"{usuario_limpo}:{senha_limpa}".encode("utf-8"),
+        hashlib.sha256
+    ).hexdigest()[:24]
+    return f"{usuario_limpo}.{assinatura}"
+
+def _validar_token_aparelho(token_str: str) -> str:
+    if not token_str or "." not in token_str:
+        return ""
+    u_part = token_str.split(".", 1)[0].strip().lower()
+    mapa = _carregar_mapa_usuarios_txt()
+    if u_part in mapa:
+        esperado = _gerar_token_aparelho(u_part, mapa[u_part])
+        if hmac.compare_digest(token_str.strip(), esperado):
+            return u_part
+    return ""
+
+if "mobile_autenticado" not in st.session_state:
+    st.session_state.mobile_autenticado = False
+if "usuario_logado_mobile" not in st.session_state:
+    st.session_state.usuario_logado_mobile = ""
+
+# 1. Valida token vindo do localStorage do aparelho
+token_url = st.query_params.get("auth_tk", "")
+if not st.session_state.mobile_autenticado and token_url:
+    u_ok = _validar_token_aparelho(token_url)
+    if u_ok:
+        st.session_state.mobile_autenticado = True
+        st.session_state.usuario_logado_mobile = u_ok.upper()
+        st.query_params.clear()
+        st.rerun()
+
+# 2. Se não autenticado, tenta resgatar token do aparelho ou exige login
+if not st.session_state.mobile_autenticado:
+    components.html("""
+    <script>
+    (function() {
+        try {
+            const tk = window.parent.localStorage.getItem('alove_mobile_auth_tk');
+            const urlAtual = new URL(window.parent.location.href);
+            if (tk && !urlAtual.searchParams.get('auth_tk') && !urlAtual.searchParams.get('logout')) {
+                urlAtual.searchParams.set('auth_tk', tk);
+                window.parent.location.replace(urlAtual.toString());
+            }
+        } catch (e) {}
+    })();
+    </script>
+    """, height=0)
+
+    st.markdown("""
+        <style>
+            .block-container {
+                padding-top: calc(env(safe-area-inset-top, 16px) + 34px) !important;
+                max-width: 430px !important;
+            }
+            [data-testid="stForm"] {
+                background: linear-gradient(180deg, #0b1830 0%, #070f1d 100%) !important;
+                border: 1.5px solid #00D672 !important;
+                border-radius: 18px !important;
+                padding: 20px 18px 22px 18px !important;
+                box-shadow: 0 0 28px rgba(0, 214, 114, 0.22) !important;
+            }
+            [data-testid="stTextInput"] input {
+                background-color: #050911 !important;
+                color: #ffffff !important;
+                border: 1.5px solid #163252 !important;
+                border-radius: 10px !important;
+                min-height: 2.85rem !important;
+                font-size: 0.95rem !important;
+            }
+            [data-testid="stTextInput"] input:focus {
+                border-color: #00D672 !important;
+                box-shadow: 0 0 10px rgba(0, 214, 114, 0.30) !important;
+            }
+            [data-testid="stTextInput"] label p {
+                color: #cbd5e1 !important;
+                font-weight: 700 !important;
+                font-size: 0.82rem !important;
+                text-transform: uppercase !important;
+                letter-spacing: 0.4px !important;
+            }
+            [data-testid="stFormSubmitButton"] button {
+                width: 100% !important;
+                background: linear-gradient(90deg, #00D672 0%, #00b4ff 100%) !important;
+                color: #050911 !important;
+                font-weight: 900 !important;
+                font-size: 0.92rem !important;
+                letter-spacing: 0.5px !important;
+                border: none !important;
+                border-radius: 11px !important;
+                min-height: 3.1rem !important;
+                margin-top: 6px !important;
+                box-shadow: 0 4px 16px rgba(0, 214, 114, 0.35) !important;
+            }
+        </style>
+    """, unsafe_allow_html=True)
+
+    render_html(f"""
+    <div style="text-align:center; margin-bottom:16px;">
+        <div style="width:76px; height:76px; margin:0 auto 12px auto; border-radius:50%; padding:3px; border:2px solid #00D672; box-shadow:0 0 22px rgba(0,214,114,0.40); background:#050911;">
+            <img src="{LOGO_ALOVE_URL}" style="width:100%; height:100%; object-fit:cover; border-radius:50%; display:block;">
+        </div>
+        <div style="color:#00E676; font-size:1.35rem; font-weight:900; letter-spacing:1.2px;">A.L.O.V.E. MOBILE</div>
+        <div style="color:#94a3b8; font-size:0.75rem; font-weight:600; margin-top:3px;">Assistente Logístico Virtual da Expedição • Eldorado Brasil</div>
+    </div>
+    """)
+
+    with st.form("form_login_alove_mobile", clear_on_submit=False):
+        st.markdown("<div style='color:#ffffff; font-size:0.88rem; font-weight:800; text-align:center; margin-bottom:10px; letter-spacing:0.4px;'>🔐 ACESSO RESTRITO À OPERAÇÃO</div>", unsafe_allow_html=True)
+        inp_user = st.text_input("Usuário", placeholder="Digite seu usuário")
+        inp_pass = st.text_input("Senha", type="password", placeholder="Digite sua senha")
+        btn_entrar = st.form_submit_button("🔓 ENTRAR E SALVAR NESTE APARELHO")
+
+        if btn_entrar:
+            u_dig = str(inp_user or "").strip().lower()
+            s_dig = str(inp_pass or "").strip()
+            mapa_u = _carregar_mapa_usuarios_txt()
+            if u_dig in mapa_u and mapa_u[u_dig] == s_dig:
+                tk_novo = _gerar_token_aparelho(u_dig, s_dig)
+                st.session_state.mobile_autenticado = True
+                st.session_state.usuario_logado_mobile = u_dig.upper()
+                st.session_state["salvar_tk_local"] = tk_novo
+                st.rerun()
+            else:
+                st.error("❌ Usuário ou senha inválidos.")
+
+    render_html("""
+    <div style="text-align:center; color:#475569; font-size:0.70rem; margin-top:16px;">
+        O acesso ficará salvo permanentemente neste aparelho após o primeiro login.
+    </div>
+    """)
+    st.stop()
+
+# 3. Grava token permanente no aparelho após o primeiro login
+if st.session_state.get("salvar_tk_local"):
+    tk_gravar = st.session_state.pop("salvar_tk_local")
+    components.html(f"""
+    <script>
+    try {{
+        window.parent.localStorage.setItem('alove_mobile_auth_tk', {json.dumps(tk_gravar)});
+        const urlLimpa = new URL(window.parent.location.href);
+        urlLimpa.searchParams.delete('logout');
+        window.parent.history.replaceState(null, '', urlLimpa.toString());
+    }} catch (e) {{}}
+    </script>
+    """, height=0)
+
 
 SHEET_ID = "10FluiIwlynIlPDA74QI8mpHSIrAc-62H1hZNRBsvfCA"
 
@@ -679,9 +870,6 @@ df_dash, df_qual, df_alertas, df_cache, df_status_virada, df_balanco_dest, df_ba
 
 cache_dict = {str(row.iloc[0]).strip(): str(row.iloc[1]).strip() for _, row in df_cache.iterrows()} if not df_cache.empty else {}
 dados_segregados = parse_robusto(cache_dict.get("dados_segregados", "{}"))
-
-_aviso_manut_raw = str(cache_dict.get("aviso_manutencao_sap", "")).strip()
-aviso_manutencao_sap = "" if _aviso_manut_raw.lower() in ("", "nan", "none", "null", "-") else _aviso_manut_raw
 
 # ==============================================================================
 # ⚙️ PROCESSAMENTO: DASHBOARD & PREVISÕES
@@ -1103,28 +1291,6 @@ html_fab_topo = f"""
 </div>
 """
 render_html(html_fab_topo)
-
-# 1.8 Banner de Parada Sistêmica do SAP (Exibido apenas quando Cache_Painel A10:B10 estiver preenchido)
-if aviso_manutencao_sap:
-    aviso_limpo_mob = re.sub(r'^[⚠️🚨🛠️\s]+', '', aviso_manutencao_sap).strip()
-    partes_aviso = aviso_limpo_mob.split("—", 1)
-    tit_manut = partes_aviso[0].strip()
-    sub_manut = partes_aviso[1].strip() if len(partes_aviso) > 1 else "Alguns dados exibidos podem não refletir a realidade."
-    html_banner_manut = f"""
-    <div style="margin-bottom:12px; background:linear-gradient(135deg, rgba(255, 193, 7, 0.22) 0%, rgba(230, 126, 34, 0.16) 50%, #1a1205 100%); border:2px solid #FFD600; border-left:6px solid #FF9F1C; border-radius:14px; padding:13px 14px; box-shadow:0 0 18px rgba(255, 214, 0, 0.28);">
-        <div style="display:flex; align-items:flex-start; gap:11px;">
-            <div style="width:38px; height:38px; border-radius:10px; background:rgba(255, 214, 0, 0.18); border:1.5px solid #FFD600; display:flex; align-items:center; justify-content:center; font-size:1.3rem; flex-shrink:0;">🛠️</div>
-            <div style="flex:1; min-width:0;">
-                <div style="color:#FFD600; font-size:0.70rem; font-weight:900; letter-spacing:0.8px; text-transform:uppercase;">Aviso de Parada Sistêmica</div>
-                <div style="color:#FFFFFF; font-size:0.88rem; font-weight:900; line-height:1.25; margin-top:3px;">{html_lib.escape(tit_manut)}</div>
-                <div style="color:#FDE68A; font-size:0.74rem; font-weight:600; line-height:1.3; margin-top:4px;">{html_lib.escape(sub_manut)}</div>
-            </div>
-        </div>
-    </div>
-    """
-    render_html(html_banner_manut)
-
-# 2. Faixa Fina Expansível de Clima com Pílulas (Por Horário vs Por Dia)
 
 # 2. Faixa Fina Expansível de Clima com Pílulas (Por Horário vs Por Dia)
 html_clima_barra = f"""
@@ -4531,4 +4697,25 @@ components.html(f"""
 </script>
 """, height=0)
 
-st.markdown("<br><center><span style='color:#64748b; font-size:0.75rem; letter-spacing:0.5px;'>A.L.O.V.E - Mobile / Developed by Cristiano Ciriaco</span></center>", unsafe_allow_html=True)
+if st.query_params.get("logout") == "1":
+    st.session_state.mobile_autenticado = False
+    st.session_state.usuario_logado_mobile = ""
+    st.query_params.clear()
+    components.html("""
+    <script>
+    try {
+        window.parent.localStorage.removeItem('alove_mobile_auth_tk');
+        window.parent.location.replace(window.parent.location.pathname);
+    } catch (e) {}
+    </script>
+    """, height=0)
+    st.stop()
+
+st.markdown(
+    f"<br><center><span style='color:#64748b; font-size:0.75rem; letter-spacing:0.5px;'>"
+    f"Logado como <b style='color:#00D672;'>{st.session_state.get('usuario_logado_mobile', '')}</b> • "
+    f"<a href='?logout=1' target='_self' style='color:#94a3b8; text-decoration:underline;'>Desconectar aparelho</a><br>"
+    f"A.L.O.V.E - Mobile / Developed by Cristiano Ciriaco"
+    f"</span></center>",
+    unsafe_allow_html=True
+)
