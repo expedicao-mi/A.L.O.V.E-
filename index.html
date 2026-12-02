@@ -103,10 +103,13 @@
       });
     })();
 
-    // Registro do Service Worker obrigatório para o Chrome Android liberar "Instalar app"
+    // Registro do Service Worker com atualização forçada para evitar cache antigo no Android
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js", { scope: "./" })
+        navigator.serviceWorker.register("./sw.js?v=20261202", { scope: "./" })
+          .then((reg) => {
+            reg.update();
+          })
           .catch((err) => console.warn("SW falhou:", err));
       });
     }
