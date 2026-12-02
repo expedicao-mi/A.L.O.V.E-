@@ -497,20 +497,40 @@ if not st.session_state.mobile_autenticado and token_url:
         st.query_params.clear()
         st.rerun()
 
-# 2. Se não autenticado, tenta resgatar token local (acesso direto) ou exibe tela de login
+# 2. Se não autenticado, resgata token do storage local OU solicita ao wrapper (GitHub Pages)
 if not st.session_state.mobile_autenticado:
     components.html("""
     <script>
     (function() {
-        try {
-            if (window.top === window.parent) {
-                const tk = window.localStorage.getItem('alove_mobile_auth_tk');
+        function aplicarToken(tk) {
+            if (!tk) return;
+            try {
                 const urlAtual = new URL(window.parent.location.href);
-                if (tk && !urlAtual.searchParams.get('auth_tk') && !urlAtual.searchParams.get('logout')) {
+                if (!urlAtual.searchParams.get('auth_tk') && !urlAtual.searchParams.get('logout')) {
                     urlAtual.searchParams.set('auth_tk', tk);
                     window.parent.location.replace(urlAtual.toString());
                 }
+            } catch (e) {}
+        }
+
+        // 1. Tenta ler direto do localStorage local
+        try {
+            const tkLocal = window.localStorage.getItem('alove_mobile_auth_tk');
+            if (tkLocal) {
+                aplicarToken(tkLocal);
+                return;
             }
+        } catch (e) {}
+
+        // 2. Se estiver dentro do GitHub Pages (iframe), pede o token ao topo via postMessage
+        window.addEventListener('message', function(ev) {
+            if (ev.data && ev.data.type === 'ALOVE_TOKEN_RESPONSE' && ev.data.token) {
+                try { window.localStorage.setItem('alove_mobile_auth_tk', ev.data.token); } catch (e) {}
+                aplicarToken(ev.data.token);
+            }
+        });
+        try {
+            window.top.postMessage({ type: 'ALOVE_REQUEST_TOKEN' }, '*');
         } catch (e) {}
     })();
     </script>
