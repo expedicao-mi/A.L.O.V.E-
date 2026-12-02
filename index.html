@@ -35,7 +35,7 @@
       overscroll-behavior: none;
     }
 
-        .frame {
+    .frame {
       position: fixed;
       top: 0;
       left: 0;
@@ -57,22 +57,48 @@
       background-color: #050911;
       color-scheme: dark;
     }
-
-
   </style>
 </head>
 
 <body>
   <div class="frame">
     <iframe
-      src="https://expedicao-mi-a-l-o-v-e--app-k4ytmd.streamlit.app/?embed=true&embed_options=dark_theme"
+      id="aloveFrame"
       title="A.L.O.V.E. Painel"
       allowfullscreen>
     </iframe>
   </div>
 
-  <!-- Registro do Service Worker obrigatório para o Chrome Android liberar "Instalar app" -->
   <script>
+    (function () {
+      const STREAMLIT_BASE_URL = "https://expedicao-mi-a-l-o-v-e--app-k4ytmd.streamlit.app/?embed=true&embed_options=dark_theme";
+      const STORAGE_KEY = "alove_mobile_auth_tk";
+      const frame = document.getElementById("aloveFrame");
+
+      // 1. Injeta o token salvo no aparelho direto na abertura do iframe
+      const urlInicial = new URL(STREAMLIT_BASE_URL);
+      try {
+        const tkSalvo = localStorage.getItem(STORAGE_KEY);
+        if (tkSalvo) {
+          urlInicial.searchParams.set("auth_tk", tkSalvo);
+        }
+      } catch (e) {}
+      frame.src = urlInicial.toString();
+
+      // 2. Escuta a A.L.O.V.E para salvar ou apagar o token permanentemente
+      window.addEventListener("message", function (event) {
+        if (!event.data || typeof event.data !== "object") return;
+        try {
+          if (event.data.type === "ALOVE_SAVE_TOKEN" && event.data.token) {
+            localStorage.setItem(STORAGE_KEY, String(event.data.token));
+          } else if (event.data.type === "ALOVE_CLEAR_TOKEN") {
+            localStorage.removeItem(STORAGE_KEY);
+          }
+        } catch (e) {}
+      });
+    })();
+
+    // Registro do Service Worker obrigatório para o Chrome Android liberar "Instalar app"
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
