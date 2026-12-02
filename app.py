@@ -613,7 +613,7 @@ if st.session_state.get("salvar_tk_local"):
     components.html(f"""
     <script>
     try {{
-        window.parent.localStorage.setItem('alove_mobile_auth_tk', {json.dumps(tk_gravar)});
+        window.localStorage.setItem('alove_mobile_auth_tk', {json.dumps(tk_gravar)});
         const urlLimpa = new URL(window.parent.location.href);
         urlLimpa.searchParams.delete('logout');
         window.parent.history.replaceState(null, '', urlLimpa.toString());
@@ -4713,9 +4713,13 @@ if st.query_params.get("logout") == "1":
     components.html("""
     <script>
     try {
-        window.parent.localStorage.removeItem('alove_mobile_auth_tk');
+        window.localStorage.removeItem('alove_mobile_auth_tk');
         window.parent.location.replace(window.parent.location.pathname);
-    } catch (e) {}
+    } catch (e) {
+        try {
+            window.location.replace(window.location.pathname);
+        } catch (err) {}
+    }
     </script>
     """, height=0)
     st.stop()
