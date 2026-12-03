@@ -1,6 +1,8 @@
 import streamlit as st
 import pandas as pd
 from datetime import datetime, timedelta, date
+import os
+import base64
 import urllib.parse
 import json
 import requests
@@ -26,6 +28,35 @@ st_autorefresh(interval=300000, limit=None, key="refresh_desktop")
 def render_html(html_str: str):
     linhas = [l.strip() for l in html_str.splitlines() if l.strip()]
     st.markdown(" ".join(linhas), unsafe_allow_html=True)
+
+
+@st.cache_data(ttl=3600)
+def carregar_logo_eldorado_html() -> str:
+    base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+    candidatos = [
+        os.path.join(base_dir, "logo_eldorado.png"),
+        "logo_eldorado.png",
+        os.path.join(base_dir, "Sistema A.L.O.V.E", "Core", "logo_eldorado.png"),
+    ]
+    for cam in candidatos:
+        try:
+            if os.path.isfile(cam):
+                with open(cam, "rb") as f:
+                    b64 = base64.b64encode(f.read()).decode("ascii")
+                return f'<img src="data:image/png;base64,{b64}" alt="Eldorado Brasil">'
+        except Exception:
+            pass
+    return (
+        '<svg viewBox="0 0 220 66" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Eldorado Brasil">'
+        '<g fill="none" stroke="none">'
+        '<path d="M36 9C19.5 9 7 21.5 7 37c0 12.2 8.2 22.3 19.6 25.1-7.4-4.7-12-12.5-12-21.3 0-12.6 9.8-22.4 22.3-22.4 4.2 0 7.9 1.1 10.9 2.9C44.5 14 40.7 9 36 9z" fill="#ffffff"/>'
+        '<path d="M38.5 9.2c8.3 3.2 14.2 10.9 14.2 19.8 0 11.4-9.2 20.4-21 20.4-2.8 0-5.4-.5-7.7-1.4 3.5 3.6 8.6 5.8 14.4 5.8 11.8 0 21.3-9.1 21.3-20.5 0-11.2-8.7-21.4-21.2-24.1z" fill="#00D672"/>'
+        '<path d="M12.5 51.8C17.9 59.1 26.6 63.5 36.6 63.5c9.2 0 17.5-4.1 22.8-10.6 1.3-1.6.1-3.6-1.7-2.4-6.3 4.3-13.5 6.8-21.4 6.8-9.5 0-17.9-2.4-23.8-5.5z" fill="#ffffff"/>'
+        '</g>'
+        '<text x="72" y="40" fill="#ffffff" font-family="Inter,Segoe UI,sans-serif" font-size="29" font-weight="600" letter-spacing="-0.4">Eldorado</text>'
+        '<text x="148" y="59" fill="#00D672" font-family="Inter,Segoe UI,sans-serif" font-size="16.5" font-weight="600" letter-spacing="0.4">Brasil</text>'
+        '</svg>'
+    )
 
 
 # ==============================================================================
@@ -1162,7 +1193,7 @@ CSS_EXECUTIVE = """
 @media (min-width: 1280px) {html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"], .block-container { width: 100vw !important; height: 100vh !important; max-height: 100vh !important; overflow: hidden !important; }#app { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; display: grid; grid-template-columns: 214px minmax(0, 1fr); background: radial-gradient(circle at 12% 0%, rgba(0, 214, 114, 0.07) 0%, transparent 42%), #060b14; z-index: 10; }.dash { height: 100vh; min-height: 0; min-width: 0; padding: 9px 14px 44px 14px; display: grid; grid-template-rows: clamp(50px, 6.4vh, 56px) auto minmax(0, 1.28fr) minmax(0, 1fr); gap: 10px; overflow: hidden; }
 }
 
-/* SIDEBAR EXECUTIVA */.sb { background: linear-gradient(180deg, #08121f 0%, #050a12 100%); border-right: 1px solid rgba(0, 214, 114, 0.18); padding: clamp(10px, 1.5vh, 16px) 12px; display: flex; flex-direction: column; justify-content: space-between; height: 100%; min-height: 0; overflow: hidden; z-index: 50; }.sb-logo { display: flex; align-items: center; gap: 10px; padding: 4px 6px clamp(8px, 1.3vh, 14px) 6px; border-bottom: 1px solid rgba(148, 163, 184, 0.10); margin-bottom: clamp(5px, 0.9vh, 10px); flex-shrink: 0; }.sb-logo img { width: clamp(40px, 5.4vh, 50px); height: clamp(40px, 5.4vh, 50px); object-fit: contain; border-radius: 10px; flex-shrink: 0; filter: drop-shadow(0 0 8px rgba(0, 214, 114, 0.25)); }.sb-logo-txt b { display: block; color: #ffffff; font-size: 1.05rem; font-weight: 800; letter-spacing: 2px; line-height: 1.15; }.sb-logo-txt small { display: block; color: #94a3b8; font-size: 0.66rem; font-weight: 500; margin-top: 2px; }.sb-nav { display: flex; flex-direction: column; gap: clamp(2px, 0.45vh, 5px); flex: 1; min-height: 0; justify-content: center; }.sb-nav a { display: flex; align-items: center; gap: 10px; padding: clamp(6px, 0.92vh, 9px) 11px; border-radius: 9px; color: #cbd5e1 !important; text-decoration: none !important; font-size: clamp(0.78rem, 1.28vh, 0.86rem); font-weight: 600; border: 1px solid transparent; transition: all 0.16s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.sb-nav a .nav-ico { width: 20px; text-align: center; font-size: 0.9rem; flex-shrink: 0; }.sb-nav a:hover { background: rgba(0, 214, 114, 0.10); border-color: rgba(0, 214, 114, 0.24); color: #ffffff !important; }.sb-nav a.on { background: linear-gradient(90deg, rgba(0, 214, 114, 0.22) 0%, rgba(0, 214, 114, 0.06) 100%); border-color: rgba(0, 214, 114, 0.48); color: #ffffff !important; box-shadow: 0 0 14px rgba(0, 214, 114, 0.18); }.sb-st { flex-shrink: 0; margin-top: clamp(5px, 0.9vh, 10px); border: 1px solid rgba(0, 214, 114, 0.28); border-radius: 10px; padding: clamp(7px, 0.95vh, 10px) 10px; background: rgba(9, 16, 28, 0.85); }.sb-st b { display: flex; align-items: center; gap: 6px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.3px; }.sb-st small { display: block; color: #94a3b8; font-size: 0.63rem; margin-top: 2px; }
+/* SIDEBAR EXECUTIVA */.sb { background: linear-gradient(180deg, #08121f 0%, #050a12 100%); border-right: 1px solid rgba(0, 214, 114, 0.18); padding: clamp(8px, 1.25vh, 14px) 11px; display: flex; flex-direction: column; justify-content: space-between; height: 100%; min-height: 0; overflow: hidden; z-index: 50; }.sb-logo { display: flex; flex-direction: column; justify-content: center; gap: clamp(6px, 0.95vh, 9px); min-height: clamp(142px, 20.5vh, 164px); padding: 2px 2px clamp(8px, 1.15vh, 11px) 2px; border-bottom: 1px solid rgba(148, 163, 184, 0.12); margin-bottom: clamp(6px, 0.9vh, 10px); flex-shrink: 0; }.sb-eldorado { background: linear-gradient(180deg, rgba(12, 23, 39, 0.95) 0%, rgba(6, 11, 20, 0.98) 100%); border: 1px solid rgba(0, 214, 114, 0.24); border-radius: 10px; padding: clamp(9px, 1.35vh, 13px) 12px; height: clamp(66px, 9.6vh, 80px); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 12px rgba(0, 0, 0, 0.28); overflow: hidden; }.sb-eldorado img, .sb-eldorado svg { max-width: 100%; max-height: clamp(44px, 6.4vh, 54px); width: auto; height: auto; object-fit: contain; display: block; filter: drop-shadow(0 0 6px rgba(0, 214, 114, 0.12)); }.sb-brand-div { height: 1px; width: 100%; background: linear-gradient(90deg, transparent, rgba(0, 214, 114, 0.34), rgba(148, 163, 184, 0.20), transparent); flex-shrink: 0; }.sb-alove { display: flex; align-items: center; gap: 10px; padding: 2px 4px; }.sb-alove img { width: clamp(38px, 5.2vh, 46px); height: clamp(38px, 5.2vh, 46px); object-fit: contain; border-radius: 10px; flex-shrink: 0; filter: drop-shadow(0 0 8px rgba(0, 214, 114, 0.25)); }.sb-logo-txt b { display: block; color: #ffffff; font-size: clamp(0.95rem, 1.48vh, 1.06rem); font-weight: 800; letter-spacing: 2px; line-height: 1.15; }.sb-logo-txt small { display: block; color: #94a3b8; font-size: 0.64rem; font-weight: 500; margin-top: 2px; }.sb-nav { display: flex; flex-direction: column; gap: clamp(2px, 0.42vh, 5px); flex: 1; min-height: 0; justify-content: space-between; padding: 2px 0; }.sb-nav a { display: flex; align-items: center; gap: 10px; padding: clamp(5px, 0.78vh, 8px) 10px; border-radius: 9px; color: #cbd5e1 !important; text-decoration: none !important; font-size: clamp(0.75rem, 1.2vh, 0.84rem); font-weight: 600; border: 1px solid transparent; transition: all 0.16s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.sb-nav a .nav-ico { width: 20px; text-align: center; font-size: 0.88rem; flex-shrink: 0; }.sb-nav a:hover { background: rgba(0, 214, 114, 0.10); border-color: rgba(0, 214, 114, 0.24); color: #ffffff !important; }.sb-nav a.on { background: linear-gradient(90deg, rgba(0, 214, 114, 0.22) 0%, rgba(0, 214, 114, 0.06) 100%); border-color: rgba(0, 214, 114, 0.48); color: #ffffff !important; box-shadow: 0 0 14px rgba(0, 214, 114, 0.18); }.sb-st { flex-shrink: 0; margin-top: clamp(6px, 0.9vh, 10px); border: 1px solid rgba(0, 214, 114, 0.28); border-radius: 10px; padding: clamp(6px, 0.88vh, 9px) 10px; background: rgba(9, 16, 28, 0.85); }.sb-st b { display: flex; align-items: center; gap: 6px; font-size: 0.71rem; font-weight: 800; letter-spacing: 0.3px; }.sb-st small { display: block; color: #94a3b8; font-size: 0.62rem; margin-top: 2px; }
 
 /* TOPBAR COM BADGE TECNOLÓGICO ANIMADO + TURNO EM OPERAÇÃO */
 @keyframes pulseBeacon {0% { box-shadow: 0 0 0 0 rgba(0, 214, 114, 0.75); }70% { box-shadow: 0 0 0 8px rgba(0, 214, 114, 0); }100% { box-shadow: 0 0 0 0 rgba(0, 214, 114, 0); }
@@ -1207,7 +1238,7 @@ CSS_EXECUTIVE = """
 /* ==========================================================================
    RESPONSIVIDADE < 1280px (TABLET / JANELA REDUZIDA SEM QUEBRA DE ABAS)
    ========================================================================== */
-@media (max-width: 1279px) {#app { display: flex; flex-direction: column; min-height: 100vh; width: 100%; }.sb { position: sticky; top: 0; width: 100%; height: auto; border-right: none; border-bottom: 1px solid rgba(0, 214, 114, 0.22); padding: 8px 12px; gap: 8px; }.sb-logo { margin-bottom: 0; padding-bottom: 6px; justify-content: space-between; }.sb-nav { flex-direction: row; justify-content: flex-start; overflow-x: auto; gap: 6px; padding-bottom: 2px; }.sb-st { display: none; }.dash { padding: 10px 12px 54px 12px; display: flex; flex-direction: column; gap: 10px; }.hd { grid-template-columns: 1fr; justify-items: center; padding: 10px 12px; gap: 8px; }.hd-left, .hd-right-wrap { justify-self: center; flex-wrap: wrap; justify-content: center; }.r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.r3 { grid-template-columns: 1fr; }.r4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.chart-wrap { min-height: 220px; }.lab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.shift-grid { grid-template-columns: 1fr; }
+@media (max-width: 1279px) {#app { display: flex; flex-direction: column; min-height: 100vh; width: 100%; }.sb { position: sticky; top: 0; width: 100%; height: auto; border-right: none; border-bottom: 1px solid rgba(0, 214, 114, 0.22); padding: 8px 12px; gap: 8px; }.sb-logo { flex-direction: row; align-items: center; justify-content: space-between; min-height: auto; margin-bottom: 0; padding-bottom: 6px; gap: 10px; }.sb-eldorado { height: 42px; padding: 5px 10px; }.sb-eldorado img, .sb-eldorado svg { max-height: 30px; }.sb-brand-div { display: none; }.sb-nav { flex-direction: row; justify-content: flex-start; overflow-x: auto; gap: 6px; padding-bottom: 2px; }.sb-st { display: none; }.dash { padding: 10px 12px 54px 12px; display: flex; flex-direction: column; gap: 10px; }.hd { grid-template-columns: 1fr; justify-items: center; padding: 10px 12px; gap: 8px; }.hd-left, .hd-right-wrap { justify-self: center; flex-wrap: wrap; justify-content: center; }.r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.r3 { grid-template-columns: 1fr; }.r4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.chart-wrap { min-height: 220px; }.lab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.shift-grid { grid-template-columns: 1fr; }
 }
 </style>
 """
@@ -1892,11 +1923,17 @@ links_c = "".join(
     for i, ic, nm, on in menu_c
 )
 
+logo_eldorado_html = carregar_logo_eldorado_html()
+
 sidebar_c = f"""
 <aside class="sb">
   <div class="sb-logo">
-    <img src="{LOGO_ALOVE_URL}" alt="A.L.O.V.E.">
-    <div class="sb-logo-txt"><b>A.L.O.V.E.</b><small>Logística em Tempo Real</small></div>
+    <div class="sb-eldorado">{logo_eldorado_html}</div>
+    <div class="sb-brand-div"></div>
+    <div class="sb-alove">
+      <img src="{LOGO_ALOVE_URL}" alt="A.L.O.V.E.">
+      <div class="sb-logo-txt"><b>A.L.O.V.E.</b><small>Logística em Tempo Real</small></div>
+    </div>
   </div>
   <nav class="sb-nav">{links_c}</nav>
   <div class="sb-st" style="border-color:{conn_cor};">
@@ -1934,13 +1971,13 @@ header_c = f"""
 </div>
 """
 
-# FILEIRA 1: 5 KPIs SUPERIORES
+# FILEIRA 1: 5 KPIs SUPERIORES (AGRUPAMENTO ESTRATÉGICO POR DOMÍNIO)
 kpis_c = (
     ktile("md-prod", "Produção Hoje", "🏭", fmt(prod_hoje_calc), "t", f"Prev. 24h: {fmt(prev_prod)} t", "#38bdf8", pct_prod) +
     ktile("md-exp", "Expedição Hoje", "🚚", fmt(vol_hoje), "t", f"Prev. 24h: {fmt(prev_carr)} t", "#00D672", pct_prog) +
     ktile("md-patio", "Pátio Atual", "🏗️", fmt(vol_patio_disponivel), "t", f"{total_veiculos_fisicos} veículos físicos", "#FF9F1C") +
-    ktile("md-frota", "Disponib. Equipamentos", "🚜", f"{disp_frota:.0f}", "%", f"{total_online}/{total_frota} disp. • {total_offline} manut.", "#a78bfa", disp_frota) +
-    ktile("md-baf", "Bafômetro", "🩺", f"{conf_baf:.0f}", "%", f"{len(lst_pend)} pendências", cor_baf, conf_baf)
+    ktile("md-baf", "Bafômetro", "🩺", f"{conf_baf:.0f}", "%", f"{len(lst_pend)} pendências", cor_baf, conf_baf) +
+    ktile("md-frota", "Disponib. Equipamentos", "🚜", f"{disp_frota:.0f}", "%", f"{total_online}/{total_frota} disp. • {total_offline} manut.", "#a78bfa", disp_frota)
 )
 
 # FILEIRA 2: EVOLUÇÃO OPERACIONAL | STATUS DA OPERAÇÃO | INDICADORES PRINCIPAIS
@@ -1948,7 +1985,7 @@ grafico_tile = tile("md-exp", "Evolução Operacional", "📊", f'<div class="ch
 status_tile = box("Status da Operação", "🚚", st_html)
 ind_tile = box("Indicadores Principais", "🎯", ind_html)
 
-# FILEIRA 3: OS 4 CARDS INFERIORES (PEDIDOS, ESTOQUE, PROD vs EXP, PREVENTIVA & INSPEÇÃO)
+# FILEIRA 3: OS 4 CARDS INFERIORES (PROD vs EXP, PEDIDOS, ESTOQUE, PREVENTIVA & INSPEÇÃO)
 n_fim = sum(1 for i in pedidos_transf + pedidos_mi if i["is_fim"])
 ped_tile = tile(
     "md-ped", "Pedidos ZLE087", "📑",
@@ -2020,7 +2057,7 @@ render_html(f"""
     {header_c}
     <section class="r2">{kpis_c}</section>
     <section class="r3">{grafico_tile}{status_tile}{ind_tile}</section>
-    <section class="r4">{ped_tile}{est_tile}{ano_tile}{prev_tile}</section>
+    <section class="r4">{ano_tile}{ped_tile}{est_tile}{prev_tile}</section>
   </main>
 </div>
 {modais}
