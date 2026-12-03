@@ -892,11 +892,11 @@ def carregar_dados_mobile_otimizados():
     d_sinal, h_sinal = carregar_tabela_cega("Sinal_de_Vida", "APLICATIVO")
     d_prev, h_prev = carregar_tabela_cega("Preventiva_Inspecao", "TAG")
     d_disp_eq, h_disp_eq = carregar_tabela_cega("Disponibilidade_Equipamentos", "EQUIPAMENTO")
+    d_pos_ewm, h_pos_ewm = carregar_tabela_cega("Posicoes_Estoque_EWM", "GRUPO")
     d_pran = carregar_prancheta_direto()
-    return d_dash, d_qual, d_alert, d_cache, d_virada, d_bal, d_baf, d_frot, d_pran, d_pat, h_pat, d_tr, d_sinal, h_sinal, d_prev, h_prev, d_disp_eq, h_disp_eq
+    return d_dash, d_qual, d_alert, d_cache, d_virada, d_bal, d_baf, d_frot, d_pran, d_pat, h_pat, d_tr, d_sinal, h_sinal, d_prev, h_prev, d_disp_eq, h_disp_eq, d_pos_ewm, h_pos_ewm
 
-df_dash, df_qual, df_alertas, df_cache, df_status_virada, df_balanco_dest, df_bafometro, df_frota, df_prancheta, df_patio_dest, hora_att_patio, df_status_tr, df_sinal_vida, hora_att_sinal, df_prev_insp, hora_att_prev, df_disp_equip, hora_att_disp_equip = carregar_dados_mobile_otimizados()
-
+df_dash, df_qual, df_alertas, df_cache, df_status_virada, df_balanco_dest, df_bafometro, df_frota, df_prancheta, df_patio_dest, hora_att_patio, df_status_tr, df_sinal_vida, hora_att_sinal, df_prev_insp, hora_att_prev, df_disp_equip, hora_att_disp_equip, df_pos_ewm, hora_att_pos_ewm = carregar_dados_mobile_otimizados()
 
 
 
@@ -1943,74 +1943,294 @@ if itens_estoque:
 else:
     linhas_tabela_est = '<tr><td colspan="3" style="color:#64748b; font-size:0.8rem; text-align:center; padding:14px;">Aguardando dados segregados...</td></tr>'
 
-html_est = f"""
-<div id="sec-est"></div>
-<details class="master-box" style="border-left-color: #00FF7F;">
-    <summary>
-        <div class="header-layout">
-            <div class="icon-box" style="background-color: rgba(0, 255, 127, 0.15); color: #00FF7F;">📦</div>
-            <div class="master-metric-title">Estoque Físico no Armazém</div>
-        </div>
+# Processamento das Posições do Armazém (Aba Posicoes_Estoque_EWM)
+pos_lado_ab = []
+pos_lado_cd = []
+pos_ajustes = []
+pos_gr_zone = []
+tot_lado_ab = 0.0
+tot_lado_cd = 0.0
+qtd_pos_ocupadas = 0
+qtd_pos_totais_fisicas = 0
 
-        <div class="value-layout" style="margin-bottom: 2px;">
-            <div class="master-metric-val">{fmt(estoque_total)}</div>
-            <div class="master-metric-unit">TON</div>
-        </div>
+if not df_pos_ewm.empty:
+    df_pos_ewm.columns = [str(c).strip().upper() for c in df_pos_ewm.columns]
+    col_mat_ewm = next((c for c in df_pos_ewm.columns if "MATERIAL" in c), "MATERIAL_CLASSE")
 
-        <div style="margin-top: 6px; margin-bottom: 2px;">
-            <div style="font-size: 0.75rem; color: #cbd5e1; margin-bottom: 5px;">
-                Ocupação: <b style="color: #ffffff;">{fmt(estoque_total)} t</b> de <b style="color: #ffffff;">{fmt(CAPACIDADE_MAX_ARMAZEM)} t</b> ({pct_ocupacao_est:.0f}%) 📦
-            </div>
-            <div style="width: 100%; height: 7px; background: #14243b; border-radius: 999px; overflow: hidden;">
-                <div style="width: {pct_ocupacao_est:.1f}%; height: 100%; background: linear-gradient(90deg, #38bdf8 0%, #00FF7F 100%); border-radius: 999px; box-shadow: 0 0 10px rgba(0,255,127,0.45);"></div>
-            </div>
-            <div style="display: flex; justify-content: space-between; font-size: 0.72rem; color: #64748b; margin-top: 4px;">
-                <span>Espaço Livre: <b style="color: #38bdf8;">{fmt(espaco_livre_est)} t</b></span>
-                <span>Capacidade: 25.000 t</span>
-            </div>
-        </div>
-    </summary>
+    for _, rew in df_pos_ewm.iterrows():
+        grp = str(rew.get("GRUPO", "")).strip().upper()
+        if not grp or grp in ["NAN", "NONE", "GRUPO"]:
+            continue
 
-    <div class="master-content" style="padding-top: 12px;">
-        <!-- 1. MEIO: TABELA ABERTA DE MATERIAIS (EQ Verde Neon | SQ Amarelo | BQ Laranja | OS Vermelho) -->
-        <div style="background: #070d18; border: 1.5px solid #142842; border-radius: 12px; padding: 6px 10px; margin-bottom: 10px;">
-            <table style="width: 100%; border-collapse: collapse;">
-                <thead>
-                    <tr style="border-bottom: 1.5px solid #1c2b42; color: #64748b; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.5px;">
-                        <th style="padding: 8px 6px; text-align: left;">Material</th>
-                        <th style="padding: 8px 6px; text-align: center;">Classe</th>
-                        <th style="padding: 8px 6px; text-align: right;">Qtd. Ton</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {linhas_tabela_est}
-                </tbody>
-            </table>
-        </div>
+        nome_exib = str(rew.get("NOME_EXIBICAO", rew.get("POSICAO_SAP", "--"))).strip()
+        st_pos = str(rew.get("STATUS", "DISPONÍVEL")).strip().upper()
+        mat_cls = str(rew.get(col_mat_ewm, "--")).strip() or "--"
+        ton_pos = forcar_par(safe_to_numeric(rew.get("TONELADAS", 0)))
 
-        <!-- 2. RODAPÉ: BARRA DE CLASSE (MATERIAL ON-GRADE vs MATERIAL OFF-GRADE) -->
-        <div style="background: #070d18; border: 1.5px solid #142842; border-radius: 12px; padding: 10px 12px;">
-            <div style="display: flex; width: 100%; height: 8px; background: #14243b; border-radius: 999px; overflow: hidden; margin-bottom: 10px;">
-                <div style="width: {pct_on_grade:.1f}%; background: #00FF7F; box-shadow: 0 0 8px rgba(0,255,127,0.5);"></div>
-                <div style="width: {pct_off_grade:.1f}%; background: linear-gradient(90deg, #FFD600 0%, #FF8C00 60%, #FF2E2E 100%);"></div>
+        item_pos = {
+            "pos": nome_exib,
+            "status": st_pos,
+            "mat": mat_cls,
+            "ton": ton_pos
+        }
+
+        if "LADO_AB" in grp:
+            pos_lado_ab.append(item_pos)
+            tot_lado_ab += ton_pos
+            qtd_pos_totais_fisicas += 1
+            if ton_pos > 0 or "DISPON" not in st_pos:
+                qtd_pos_ocupadas += 1
+        elif "LADO_CD" in grp:
+            pos_lado_cd.append(item_pos)
+            tot_lado_cd += ton_pos
+            qtd_pos_totais_fisicas += 1
+            if ton_pos > 0 or "DISPON" not in st_pos:
+                qtd_pos_ocupadas += 1
+        elif "AJUSTE" in grp:
+            if ton_pos > 0 or mat_cls not in ["--", "", "NAN"]:
+                pos_ajustes.append(item_pos)
+        elif "GR_ZONE" in grp or "GR-ZONE" in grp:
+            pos_gr_zone.append(item_pos)
+
+def _render_tabela_posicoes_lado(titulo_lado: str, total_ton_lado: float, lista_pos: list) -> str:
+    linhas_p = ""
+    if lista_pos:
+        for p in lista_pos:
+            st_u = p["status"]
+            if "OCUPAD" in st_u:
+                c_st, bg_st = "#FF5252", "rgba(255, 82, 82, 0.16)"
+            elif "CARREG" in st_u:
+                c_st, bg_st = "#FFD600", "rgba(255, 214, 0, 0.16)"
+            elif "ARMAZEN" in st_u:
+                c_st, bg_st = "#38bdf8", "rgba(56, 189, 248, 0.16)"
+            else:
+                c_st, bg_st = "#00FF7F", "rgba(0, 255, 127, 0.14)"
+
+            mat_u = p["mat"].upper()
+            if "OS" in mat_u:
+                c_mat = "#FF2E2E"
+            elif "BQ" in mat_u:
+                c_mat = "#FF8C00"
+            elif "SQ" in mat_u:
+                c_mat = "#FFD600"
+            elif mat_u not in ["--", "", "NAN"]:
+                c_mat = "#00FF7F"
+            else:
+                c_mat = "#64748b"
+
+            saldo_txt = f"{fmt(p['ton'])} t" if p["ton"] > 0 else "--"
+            cor_saldo_txt = "#ffffff" if p["ton"] > 0 else "#475569"
+
+            linhas_p += f"""
+            <tr style="border-bottom: 1px dashed #1c2b42;">
+                <td style="padding: 8px 6px; text-align: left; font-weight: 800; color: #ffffff; font-size: 0.78rem; white-space: nowrap;">
+                    {html_lib.escape(p['pos'])}
+                </td>
+                <td style="padding: 8px 4px; text-align: center;">
+                    <span style="display: inline-block; background: {bg_st}; color: {c_st}; border: 1px solid {c_st}; font-size: 0.62rem; font-weight: 900; padding: 2px 7px; border-radius: 999px; white-space: nowrap;">
+                        {html_lib.escape(st_u)}
+                    </span>
+                </td>
+                <td style="padding: 8px 4px; text-align: center; font-weight: 800; color: {c_mat}; font-size: 0.75rem; white-space: nowrap;">
+                    {html_lib.escape(p['mat'])}
+                </td>
+                <td style="padding: 8px 6px; text-align: right; font-weight: 800; color: {cor_saldo_txt}; font-family: monospace; font-size: 0.78rem; white-space: nowrap;">
+                    {saldo_txt}
+                </td>
+            </tr>
+            """
+    else:
+        linhas_p = '<tr><td colspan="4" style="color:#64748b; font-size:0.78rem; text-align:center; padding:12px;">Sem posições reportadas.</td></tr>'
+
+    return f"""
+    <div style="background: #070d18; border: 1.5px solid #142842; border-top: 3px solid #00FF7F; border-radius: 12px; padding: 10px; margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding: 0 2px;">
+            <span style="color: #ffffff; font-size: 0.80rem; font-weight: 900; letter-spacing: 0.4px; text-transform: uppercase;">{titulo_lado}</span>
+            <span style="color: #00FF7F; font-size: 0.84rem; font-weight: 900; font-family: monospace;">{fmt(total_ton_lado)} t</span>
+        </div>
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="background: #050911; border-bottom: 1.5px solid #1c2b42; color: #94a3b8; font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.4px;">
+                    <th style="padding: 7px 6px; text-align: left;">Posição</th>
+                    <th style="padding: 7px 4px; text-align: center;">Status</th>
+                    <th style="padding: 7px 4px; text-align: center;">Mat. / Classe</th>
+                    <th style="padding: 7px 6px; text-align: right;">Saldo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {linhas_p}
+            </tbody>
+        </table>
+    </div>
+    """
+
+html_pos_ab = _render_tabela_posicoes_lado("POSIÇÕES LADO A & B", tot_lado_ab, pos_lado_ab)
+html_pos_cd = _render_tabela_posicoes_lado("POSIÇÕES LADO C & D", tot_lado_cd, pos_lado_cd)
+
+# Rodapé de Áreas de Ajuste (AJUS) & GR-ZONE
+itens_ajus_html = ""
+if pos_ajustes:
+    for aj in pos_ajustes:
+        itens_ajus_html += f"""
+        <div style="font-size: 0.76rem; color: #e2e8f0; margin-top: 4px;">
+            <b style="color: #38bdf8;">{html_lib.escape(aj['pos'])}:</b> {html_lib.escape(aj['mat'])}
+            <span style="color: #ffffff; font-weight: 800;">({fmt(aj['ton'])} t - {html_lib.escape(aj['status'])})</span>
+        </div>
+        """
+else:
+    itens_ajus_html = '<div style="font-size: 0.74rem; color: #64748b; margin-top: 4px;">Nenhuma área de ajuste ativa no momento.</div>'
+
+tot_gr_zone = sum(x["ton"] for x in pos_gr_zone)
+txt_base_ewm = f"Base EWM: {hora_att_pos_ewm.split(' ')[1][:5]}" if hora_att_pos_ewm and " " in hora_att_pos_ewm else ""
+
+html_rodape_ewm = f"""
+<div style="background: #070d18; border: 1.5px solid #142842; border-top: 3px solid #38bdf8; border-radius: 12px; padding: 11px 12px;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap;">
+        <div style="flex: 1; min-width: 190px;">
+            <div style="font-size: 0.70rem; color: #38bdf8; font-weight: 900; text-transform: uppercase; letter-spacing: 0.4px;">
+                ÁREAS DE AJUSTE (AJUS) & SEGREGAÇÕES ATIVAS:
             </div>
-            <div style="display: flex; justify-content: space-between; gap: 8px; text-align: center;">
-                <div style="flex: 1; background: #050911; border: 1px solid #142842; border-left: 3px solid #00FF7F; border-radius: 8px; padding: 8px 6px;">
-                    <div style="font-size: 0.66rem; color: #00FF7F; font-weight: 800; text-transform: uppercase;">Material On-Grade </div>
-                    <div style="font-size: 1.05rem; color: #ffffff; font-weight: 800; margin-top: 3px;">
-                        {fmt(tot_on_grade)} <span style="font-size: 0.72rem; color: #64748b; font-weight: normal;">t ({pct_on_grade:.0f}%)</span>
-                    </div>
-                </div>
-                <div style="flex: 1; background: #050911; border: 1px solid #142842; border-left: 3px solid #FF8C00; border-radius: 8px; padding: 8px 6px;">
-                    <div style="font-size: 0.66rem; color: #FF8C00; font-weight: 800; text-transform: uppercase;">Material Off-Grade </div>
-                    <div style="font-size: 1.05rem; color: #ffffff; font-weight: 800; margin-top: 3px;">
-                        {fmt(tot_off_grade)} <span style="font-size: 0.72rem; color: #64748b; font-weight: normal;">t ({pct_off_grade:.0f}%)</span>
-                    </div>
-                </div>
-            </div>
+            {itens_ajus_html}
+        </div>
+        <div style="background: rgba(56, 189, 248, 0.12); border: 1.5px solid #38bdf8; border-radius: 9px; padding: 7px 12px; text-align: center; flex-shrink: 0;">
+            <div style="font-size: 0.62rem; color: #94a3b8; font-weight: 800; text-transform: uppercase;">RECEBIMENTO</div>
+            <div style="font-size: 0.84rem; color: #38bdf8; font-weight: 900; font-family: monospace; margin-top: 1px;">GR-ZONE: {fmt(tot_gr_zone)} t</div>
         </div>
     </div>
-</details>
+    {f'<div style="font-size:0.64rem; color:#64748b; text-align:right; margin-top:8px;">🕒 {txt_base_ewm}</div>' if txt_base_ewm else ''}
+</div>
+"""
+
+html_est = f"""
+<div id="sec-est"></div>
+<style>
+    .est-wrapper input[type="radio"] {{ display: none !important; }}
+
+    .est-tab-bar {{
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+        margin-bottom: 14px;
+        padding: 0 2px;
+    }}
+    .est-tab-bar label {{
+        flex: 1;
+        text-align: center;
+        padding: 10px 8px;
+        font-size: 0.80rem;
+        font-weight: 800;
+        color: #94a3b8;
+        background: #070d18;
+        border: 1.5px solid #1c2b42;
+        border-radius: 10px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        white-space: nowrap;
+        -webkit-tap-highlight-color: transparent;
+    }}
+    #tab_est_mat:checked ~ details .lbl-est-mat {{
+        background: #00FF7F !important;
+        color: #050911 !important;
+        border-color: #00FF7F !important;
+        box-shadow: 0 0 10px rgba(0, 255, 127, 0.4);
+    }}
+    #tab_est_pos:checked ~ details .lbl-est-pos {{
+        background: #38bdf8 !important;
+        color: #050911 !important;
+        border-color: #38bdf8 !important;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+    }}
+
+    .est-view-mat, .est-view-pos {{ display: none; }}
+    #tab_est_mat:checked ~ details .est-view-mat {{ display: block; }}
+    #tab_est_pos:checked ~ details .est-view-pos {{ display: block; }}
+</style>
+
+<div class="est-wrapper">
+    <input type="radio" name="est_view" id="tab_est_mat" checked>
+    <input type="radio" name="est_view" id="tab_est_pos">
+
+    <details class="master-box" style="border-left-color: #00FF7F;">
+        <summary>
+            <div class="header-layout">
+                <div class="icon-box" style="background-color: rgba(0, 255, 127, 0.15); color: #00FF7F;">📦</div>
+                <div class="master-metric-title">Estoque Físico no Armazém</div>
+            </div>
+
+            <div class="value-layout" style="margin-bottom: 2px;">
+                <div class="master-metric-val">{fmt(estoque_total)}</div>
+                <div class="master-metric-unit">TON</div>
+            </div>
+
+            <div style="margin-top: 6px; margin-bottom: 2px;">
+                <div style="font-size: 0.75rem; color: #cbd5e1; margin-bottom: 5px;">
+                    Ocupação: <b style="color: #ffffff;">{fmt(estoque_total)} t</b> de <b style="color: #ffffff;">{fmt(CAPACIDADE_MAX_ARMAZEM)} t</b> ({pct_ocupacao_est:.0f}%) 📦
+                </div>
+                <div style="width: 100%; height: 7px; background: #14243b; border-radius: 999px; overflow: hidden;">
+                    <div style="width: {pct_ocupacao_est:.1f}%; height: 100%; background: linear-gradient(90deg, #38bdf8 0%, #00FF7F 100%); border-radius: 999px; box-shadow: 0 0 10px rgba(0,255,127,0.45);"></div>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 0.72rem; color: #64748b; margin-top: 4px;">
+                    <span>Espaço Livre: <b style="color: #38bdf8;">{fmt(espaco_livre_est)} t</b></span>
+                    <span>Capacidade: 25.000 t</span>
+                </div>
+            </div>
+        </summary>
+
+        <div class="master-content" style="padding-top: 12px;">
+            <!-- SELETOR DE ABAS: MATERIAIS VS POSIÇÕES EWM -->
+            <div class="est-tab-bar">
+                <label for="tab_est_mat" class="lbl-est-mat">📦 Materiais ({len(itens_estoque)})</label>
+                <label for="tab_est_pos" class="lbl-est-pos">🗺️ Posições ({qtd_pos_ocupadas}/{qtd_pos_totais_fisicas})</label>
+            </div>
+
+            <!-- ABA 1: MATERIAIS -->
+            <div class="est-view-mat">
+                <div style="background: #070d18; border: 1.5px solid #142842; border-radius: 12px; padding: 6px 10px; margin-bottom: 10px;">
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <thead>
+                            <tr style="border-bottom: 1.5px solid #1c2b42; color: #64748b; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.5px;">
+                                <th style="padding: 8px 6px; text-align: left;">Material</th>
+                                <th style="padding: 8px 6px; text-align: center;">Classe</th>
+                                <th style="padding: 8px 6px; text-align: right;">Qtd. Ton</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {linhas_tabela_est}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div style="background: #070d18; border: 1.5px solid #142842; border-radius: 12px; padding: 10px 12px;">
+                    <div style="display: flex; width: 100%; height: 8px; background: #14243b; border-radius: 999px; overflow: hidden; margin-bottom: 10px;">
+                        <div style="width: {pct_on_grade:.1f}%; background: #00FF7F; box-shadow: 0 0 8px rgba(0,255,127,0.5);"></div>
+                        <div style="width: {pct_off_grade:.1f}%; background: linear-gradient(90deg, #FFD600 0%, #FF8C00 60%, #FF2E2E 100%);"></div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; gap: 8px; text-align: center;">
+                        <div style="flex: 1; background: #050911; border: 1px solid #142842; border-left: 3px solid #00FF7F; border-radius: 8px; padding: 8px 6px;">
+                            <div style="font-size: 0.66rem; color: #00FF7F; font-weight: 800; text-transform: uppercase;">Material On-Grade </div>
+                            <div style="font-size: 1.05rem; color: #ffffff; font-weight: 800; margin-top: 3px;">
+                                {fmt(tot_on_grade)} <span style="font-size: 0.72rem; color: #64748b; font-weight: normal;">t ({pct_on_grade:.0f}%)</span>
+                            </div>
+                        </div>
+                        <div style="flex: 1; background: #050911; border: 1px solid #142842; border-left: 3px solid #FF8C00; border-radius: 8px; padding: 8px 6px;">
+                            <div style="font-size: 0.66rem; color: #FF8C00; font-weight: 800; text-transform: uppercase;">Material Off-Grade </div>
+                            <div style="font-size: 1.05rem; color: #ffffff; font-weight: 800; margin-top: 3px;">
+                                {fmt(tot_off_grade)} <span style="font-size: 0.72rem; color: #64748b; font-weight: normal;">t ({pct_off_grade:.0f}%)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ABA 2: POSIÇÕES DO ARMAZÉM (EWM) -->
+            <div class="est-view-pos">
+                {html_pos_ab}
+                {html_pos_cd}
+                {html_rodape_ewm}
+            </div>
+        </div>
+    </details>
+</div>
 """
 render_html(html_est)
 
