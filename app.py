@@ -4211,7 +4211,6 @@ def parse_num_planilha_ano(val_raw):
         s = s.replace(",", ".")
     elif "." in s:
         partes = s.split(".")
-        # Se o trecho após o ponto tem exatamente 3 dígitos (ex: 3.468 ou 1.604.858), é milhar PT-BR
         if len(partes[-1]) == 3:
             s = s.replace(".", "")
     try:
@@ -4219,27 +4218,100 @@ def parse_num_planilha_ano(val_raw):
     except Exception:
         return 0.0
 
-df_param_ano, _ = carregar_tabela_cega("Parametros_Ano", "PARAMETRO")
-if df_param_ano.empty:
-    df_param_ano = carregar_dados_nuvem("Parametros_Ano", cabecalho=0)
+@st.cache_data(ttl=30)
+def carregar_comparativo_anual_e_mensal():
+    """Lê Parametros_Ano (Col A=chave, Col B=DATA, Col C=VALOR) e Fechamento_Mes (Mes, Producao_t, Carregamento_t, Diferenca_t) no SERVIDOR."""
+    import unicodedata
 
-params_ano_map = {}
-data_ref_ano = ""
+    def _norm(txt):
+        n = unicodedata.normalize("NFD", str(txt or "").strip().upper())
+        return "".join(ch for ch in n if unicodedata.category(ch) != "Mn")
 
-if not df_param_ano.empty:
-    df_param_ano.columns = [str(c).strip().upper() for c in df_param_ano.columns]
-    for _, r_pa in df_param_ano.iterrows():
-        chave_p = str(r_pa.get("PARAMETRO", "")).strip().upper()
-        if not chave_p or chave_p in ["NAN", "NONE", "PARAMETRO"]:
+    cliente = None
+    try:
+        if hasattr(st, "secrets") and "gcp_service_account" in st.secrets:
+            cliente = gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
+        elif os.path.exists("credentials.json"):
+            cliente = gspread.service_account(filename="credentials.json")
+    except Exception:
+        cliente = None
+
+    linhas_param = []
+    linhas_mes = []
+
+    if cliente is not None:
+        try:
+            planilha = cliente.open_by_key(SHEET_ID)
+            for ws in planilha.worksheets():
+                t_norm = _norm(ws.title)
+                if t_norm == "PARAMETROS_ANO" or ("PARAMETROS" in t_norm and "ANO" in t_norm):
+                    linhas_param = ws.get_all_values()
+                elif t_norm == "FECHAMENTO_MES" or ("FECHAMENTO" in t_norm and "MES" in t_norm):
+                    linhas_mes = ws.get_all_values()
+        except Exception:
+            pass
+
+    if not linhas_param:
+        df_fb_p = carregar_dados_nuvem("Parametros_Ano", cabecalho=0)
+        if not df_fb_p.empty:
+            linhas_param = [list(df_fb_p.columns)] + df_fb_p.values.tolist()
+
+    if not linhas_mes:
+        df_fb_m = carregar_dados_nuvem("Fechamento_Mes", cabecalho=0)
+        if not df_fb_m.empty:
+            linhas_mes = [list(df_fb_m.columns)] + df_fb_m.values.tolist()
+
+    # 1. Processa Parametros_Ano
+    mapa_vals = {}
+    dt_ref = ""
+    for idx_r, row in enumerate(linhas_param):
+        if not row or len(row) < 3:
             continue
-        params_ano_map[chave_p] = parse_num_planilha_ano(r_pa.get("VALOR", 0))
-        dt_p = str(r_pa.get("DATA", "")).strip()
-        if dt_p and dt_p not in ["-", "--", "nan", "None"] and not data_ref_ano:
-            data_ref_ano = dt_p
+        chave_raw = _norm(row[0])
+        val_raw = row[2]
+        dt_raw = str(row[1]).strip()
+
+        if idx_r == 0 and chave_raw in ["", "PARAMETRO", "CHAVE"]:
+            continue
+        if not chave_raw or chave_raw in ["NAN", "NONE"]:
+            continue
+
+        mapa_vals[chave_raw] = parse_num_planilha_ano(val_raw)
+        if dt_raw and dt_raw not in ["-", "--", "NAN", "NONE", "DATA"] and not dt_ref:
+            dt_ref = dt_raw
+
+    # 2. Processa Fechamento_Mes
+    lista_mensal = []
+    for idx_m, row_m in enumerate(linhas_mes):
+        if not row_m or len(row_m) < 3:
+            continue
+        mes_str = str(row_m[0]).strip()
+        mes_norm = _norm(mes_str)
+        if idx_m == 0 and ("MES" in mes_norm or "DATA" in mes_norm):
+            continue
+        if not mes_str or mes_norm in ["NAN", "NONE", "TOTAL"]:
+            continue
+
+        prod_m = parse_num_planilha_ano(row_m[1])
+        carr_m = parse_num_planilha_ano(row_m[2])
+        dif_m = parse_num_planilha_ano(row_m[3]) if len(row_m) > 3 else (carr_m - prod_m)
+
+        if prod_m == 0 and carr_m == 0:
+            continue
+
+        lista_mensal.append({
+            "mes": mes_str,
+            "prod": forcar_par(prod_m),
+            "carr": forcar_par(carr_m),
+            "dif": int(round(dif_m))
+        })
+
+    return mapa_vals, dt_ref, lista_mensal
+
+params_ano_map, data_ref_ano, lista_fechamento_mes = carregar_comparativo_anual_e_mensal()
 
 d_res = max(1, (date(hoje_date.year, 12, 31) - hoje_date).days)
 
-# Resgata parâmetros oficiais da aba Parametros_Ano
 carr_base_ano = params_ano_map.get("CARREGAMENTO_BASE", 0.0)
 prod_base_ano = params_ano_map.get("PRODUCAO_BASE", 0.0)
 meta_est_ano = forcar_par(params_ano_map.get("META_ESTOQUE_ANO", 3468.0))
@@ -4249,20 +4321,30 @@ carr_dia_aba = params_ano_map.get("CARREGAMENTO_DIA", 0.0)
 prod_dia_aba = params_ano_map.get("PRODUCAO_DIA", 0.0)
 tot_carr_aba = params_ano_map.get("TOTAL_CARREGAMENTO", 0.0)
 tot_prod_aba = params_ano_map.get("TOTAL_PRODUCAO", 0.0)
+dif_est_aba = params_ano_map.get("DIFERENCA_ESTOQUE", None)
 
-if carr_base_ano > 0:
-    ca_at = forcar_par(max(tot_carr_aba, carr_base_ano + max(vol_hoje, carr_dia_aba)))
+if tot_carr_aba > 0:
+    ca_at = forcar_par(tot_carr_aba)
+elif carr_base_ano > 0:
+    ca_at = forcar_par(carr_base_ano + max(vol_hoje, carr_dia_aba))
 else:
-    ca_at = forcar_par(tot_carr_aba if tot_carr_aba > 0 else (1604858.0 + vol_hoje))
+    ca_at = forcar_par(1604858.0 + vol_hoje)
 
-if prod_base_ano > 0:
-    pa_at = forcar_par(max(tot_prod_aba, prod_base_ano + max(prod_hoje_calc, prod_dia_aba)))
+if tot_prod_aba > 0:
+    pa_at = forcar_par(tot_prod_aba)
+elif prod_base_ano > 0:
+    pa_at = forcar_par(prod_base_ano + max(prod_hoje_calc, prod_dia_aba))
 else:
-    pa_at = forcar_par(tot_prod_aba if tot_prod_aba > 0 else (1607494.0 + prod_hoje_calc))
+    pa_at = forcar_par(1607494.0 + prod_hoje_calc)
 
-df_pc = forcar_par(abs(pa_at - ca_at))
+if dif_est_aba is not None and not pd.isna(dif_est_aba):
+    df_pc = forcar_par(abs(float(dif_est_aba)))
+    exp_supera = float(dif_est_aba) > 0
+else:
+    df_pc = forcar_par(abs(pa_at - ca_at))
+    exp_supera = ca_at >= pa_at
 
-if ca_at >= pa_at:
+if exp_supera:
     tv, cv = f"+{fmt(df_pc)} t (Expedição Superando)", "#00D672"
 else:
     tv, cv = f"+{fmt(df_pc)} t (Produção Superando)", "#FF9F1C"
@@ -4273,38 +4355,168 @@ pcf = forcar_par(ca_at + ((estoque_total + (d_res * 5200.0)) - meta_est_ano))
 
 txt_base_ano = f" | 🕒 Base: {data_ref_ano}" if data_ref_ano else ""
 
+# Monta linhas da aba Mês a Mês (Fechamento_Mes)
+MESES_ABREV_PT = {
+    "01": "Jan", "02": "Fev", "03": "Mar", "04": "Abr",
+    "05": "Mai", "06": "Jun", "07": "Jul", "08": "Ago",
+    "09": "Set", "10": "Out", "11": "Nov", "12": "Dez"
+}
+mes_atual_chave = f"{hoje_date.month:02d}/{hoje_date.year}"
+
+linhas_mes_html = ""
+soma_prod_meses = 0
+soma_carr_meses = 0
+soma_dif_meses = 0
+
+if lista_fechamento_mes:
+    for item_m in lista_fechamento_mes:
+        soma_prod_meses += item_m["prod"]
+        soma_carr_meses += item_m["carr"]
+        soma_dif_meses += item_m["dif"]
+
+        is_mes_corrente = (item_m["mes"] == mes_atual_chave)
+        bg_row_m = "rgba(0, 123, 255, 0.14)" if is_mes_corrente else "transparent"
+        partes_m = item_m["mes"].split("/")
+        rotulo_m = f"{MESES_ABREV_PT.get(partes_m[0], partes_m[0])}/{partes_m[1][-2:]}" if len(partes_m) == 2 else item_m["mes"]
+        badge_atual = ' <span style="background:#007BFF; color:#ffffff; font-size:0.56rem; font-weight:900; padding:1px 5px; border-radius:4px; margin-left:3px;">ATUAL</span>' if is_mes_corrente else ""
+
+        dif_v = item_m["dif"]
+        cor_dif_m = "#00D672" if dif_v >= 0 else "#FF9F1C"
+        sinal_dif = "+" if dif_v > 0 else ""
+
+        linhas_mes_html += f"""
+        <tr style="border-bottom: 1px dashed #1c2b42; background:{bg_row_m};">
+            <td style="padding: 8px 4px; text-align: left; font-weight: 800; color: #ffffff; white-space: nowrap;">{html_lib.escape(rotulo_m)}{badge_atual}</td>
+            <td style="padding: 8px 4px; text-align: right; color: #00D672; font-family: monospace;">{fmt(item_m['prod'])}</td>
+            <td style="padding: 8px 4px; text-align: right; color: #38bdf8; font-family: monospace;">{fmt(item_m['carr'])}</td>
+            <td style="padding: 8px 4px; text-align: right; color: {cor_dif_m}; font-weight: 800; font-family: monospace;">{sinal_dif}{fmt(dif_v)}</td>
+        </tr>
+        """
+
+    cor_tot_dif = "#00D672" if soma_dif_meses >= 0 else "#FF9F1C"
+    sinal_tot_dif = "+" if soma_dif_meses > 0 else ""
+    linhas_mes_html += f"""
+    <tr style="border-top: 1.5px solid #12506e; background: #050911; font-weight: 900;">
+        <td style="padding: 9px 4px; text-align: left; color: #ffffff;">TOTAL</td>
+        <td style="padding: 9px 4px; text-align: right; color: #00D672; font-family: monospace;">{fmt(soma_prod_meses)}</td>
+        <td style="padding: 9px 4px; text-align: right; color: #38bdf8; font-family: monospace;">{fmt(soma_carr_meses)}</td>
+        <td style="padding: 9px 4px; text-align: right; color: {cor_tot_dif}; font-family: monospace;">{sinal_tot_dif}{fmt(soma_dif_meses)}</td>
+    </tr>
+    """
+else:
+    linhas_mes_html = '<tr><td colspan="4" style="color:#64748b; font-size:0.78rem; text-align:center; padding:14px;">Aguardando fechamento mensal no SERVIDOR...</td></tr>'
+
 h_an = f"""
-<details class="master-box" style="border-left-color:#007BFF;">
-    <summary>
-        <div class="header-layout">
-            <div class="icon-box" style="background-color:rgba(0,123,255,.15); color:#007BFF;">📊</div>
-            <div class="master-metric-title">Comparativo Produção vs Expedição{txt_base_ano}</div>
-        </div>
-        <div class="value-layout">
-            <div class="master-metric-val">{fmt(ca_at)}</div>
-            <div class="master-metric-unit">t Expedidas</div>
-        </div>
-        <div class="master-metric-sub" style="color:#007BFF;">Meta Diária Necessária: {fmt(mdc)} t/dia</div>
-    </summary>
-    <div class="master-content" style="padding-top:16px;">
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
-            <div style="background-color:#0a101d; border:1px solid #1c2b42; border-radius:8px; padding:10px;">
-                <div style="font-size:0.75rem; color:#007BFF; font-weight:bold;">EXPEDIÇÃO ANUAL</div>
-                <div style="font-size:1.4rem; font-weight:bold; color:#fff; margin:4px 0;">{fmt(ca_at)} <span style="font-size:0.8rem; color:#64748b; font-weight:normal;">t</span></div>
-                <div style="font-size:0.7rem; color:#64748b;">Proj. 31/12: <span style="color:#007BFF;">{fmt(pcf)} t</span></div>
+<style>
+    .ano-wrapper input[type="radio"] {{ display: none !important; }}
+
+    .ano-tab-bar {{
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+        margin-bottom: 14px;
+        padding: 0 2px;
+    }}
+    .ano-tab-bar label {{
+        flex: 1;
+        text-align: center;
+        padding: 10px 8px;
+        font-size: 0.80rem;
+        font-weight: 800;
+        color: #94a3b8;
+        background: #070d18;
+        border: 1.5px solid #1c2b42;
+        border-radius: 10px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        white-space: nowrap;
+        -webkit-tap-highlight-color: transparent;
+    }}
+    #tab_ano_resumo:checked ~ details .lbl-ano-resumo {{
+        background: #007BFF !important;
+        color: #ffffff !important;
+        border-color: #007BFF !important;
+        box-shadow: 0 0 10px rgba(0, 123, 255, 0.4);
+    }}
+    #tab_ano_meses:checked ~ details .lbl-ano-meses {{
+        background: #00D672 !important;
+        color: #050911 !important;
+        border-color: #00D672 !important;
+        box-shadow: 0 0 10px rgba(0, 214, 114, 0.4);
+    }}
+
+    .ano-view-resumo, .ano-view-meses {{ display: none; }}
+    #tab_ano_resumo:checked ~ details .ano-view-resumo {{ display: block; }}
+    #tab_ano_meses:checked ~ details .ano-view-meses {{ display: block; }}
+</style>
+
+<div class="ano-wrapper">
+    <input type="radio" name="ano_view" id="tab_ano_resumo" checked>
+    <input type="radio" name="ano_view" id="tab_ano_meses">
+
+    <details class="master-box" style="border-left-color:#007BFF;">
+        <summary>
+            <div class="header-layout">
+                <div class="icon-box" style="background-color:rgba(0,123,255,.15); color:#007BFF;">📊</div>
+                <div class="master-metric-title">Comparativo Produção vs Expedição{txt_base_ano}</div>
             </div>
-            <div style="background-color:#0a101d; border:1px solid #1c2b42; border-radius:8px; padding:10px;">
-                <div style="font-size:0.75rem; color:#00D672; font-weight:bold;">PRODUÇÃO ANUAL</div>
-                <div style="font-size:1.4rem; font-weight:bold; color:#fff; margin:4px 0;">{fmt(pa_at)} <span style="font-size:0.8rem; color:#64748b; font-weight:normal;">t</span></div>
-                <div style="font-size:0.7rem; color:#64748b;">Proj. 31/12: <span style="color:#00D672;">{fmt(ppf)} t</span></div>
+            <div class="value-layout">
+                <div class="master-metric-val">{fmt(ca_at)}</div>
+                <div class="master-metric-unit">t Expedidas</div>
+            </div>
+            <div class="master-metric-sub" style="color:#007BFF;">Meta Diária Necessária: {fmt(mdc)} t/dia</div>
+        </summary>
+
+        <div class="master-content" style="padding-top:14px;">
+            <div class="ano-tab-bar">
+                <label for="tab_ano_resumo" class="lbl-ano-resumo">📊 Acumulado Ano</label>
+                <label for="tab_ano_meses" class="lbl-ano-meses">📅 Mês a Mês ({len(lista_fechamento_mes)})</label>
+            </div>
+
+            <!-- ABA 1: ACUMULADO ANUAL (Parametros_Ano) -->
+            <div class="ano-view-resumo">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+                    <div style="background-color:#0a101d; border:1px solid #1c2b42; border-radius:8px; padding:10px;">
+                        <div style="font-size:0.75rem; color:#007BFF; font-weight:bold;">EXPEDIÇÃO ANUAL</div>
+                        <div style="font-size:1.4rem; font-weight:bold; color:#fff; margin:4px 0;">{fmt(ca_at)} <span style="font-size:0.8rem; color:#64748b; font-weight:normal;">t</span></div>
+                        <div style="font-size:0.7rem; color:#64748b;">Proj. 31/12: <span style="color:#007BFF;">{fmt(pcf)} t</span></div>
+                    </div>
+                    <div style="background-color:#0a101d; border:1px solid #1c2b42; border-radius:8px; padding:10px;">
+                        <div style="font-size:0.75rem; color:#00D672; font-weight:bold;">PRODUÇÃO ANUAL</div>
+                        <div style="font-size:1.4rem; font-weight:bold; color:#fff; margin:4px 0;">{fmt(pa_at)} <span style="font-size:0.8rem; color:#64748b; font-weight:normal;">t</span></div>
+                        <div style="font-size:0.7rem; color:#64748b;">Proj. 31/12: <span style="color:#00D672;">{fmt(ppf)} t</span></div>
+                    </div>
+                </div>
+                <div style="background-color:#0a101d; border:1px solid #1c2b42; border-radius:8px; padding:12px; font-size:0.82rem; color:#cbd5e1; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                    <span>Variação: <span style="color:{cv}; font-weight:bold;">{tv}</span></span>
+                    <span>Estoque Meta: <span style="color:#38bdf8; font-weight:bold;">{fmt(meta_est_ano)} t</span></span>
+                </div>
+            </div>
+
+            <!-- ABA 2: FECHAMENTO MÊS A MÊS (Fechamento_Mes) -->
+            <div class="ano-view-meses">
+                <div style="background:#070d18; border:1.5px solid #142842; border-radius:12px; padding:8px 10px; overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:0.74rem; color:#ffffff;">
+                        <thead>
+                            <tr style="border-bottom:1.5px solid #1c2b42; color:#94a3b8; font-size:0.65rem; text-transform:uppercase;">
+                                <th style="padding:7px 4px; text-align:left;">Mês</th>
+                                <th style="padding:7px 4px; text-align:right; color:#00D672;">Prod. (t)</th>
+                                <th style="padding:7px 4px; text-align:right; color:#38bdf8;">Exp. (t)</th>
+                                <th style="padding:7px 4px; text-align:right;">Dif. (t)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {linhas_mes_html}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="font-size:0.65rem; color:#64748b; text-align:center; margin-top:8px;">
+                    Diferença = Expedição − Produção (<span style="color:#00D672;">+</span> reduz estoque / <span style="color:#FF9F1C;">−</span> acumula estoque)
+                </div>
             </div>
         </div>
-        <div style="background-color:#0a101d; border:1px solid #1c2b42; border-radius:8px; padding:12px; font-size:0.82rem; color:#cbd5e1; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-            <span>Variação: <span style="color:{cv}; font-weight:bold;">{tv}</span></span>
-            <span>Estoque Meta: <span style="color:#38bdf8; font-weight:bold;">{fmt(meta_est_ano)} t</span></span>
-        </div>
-    </div>
-</details>
+    </details>
+</div>
 """
 render_html(h_an)
 
