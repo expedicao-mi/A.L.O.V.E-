@@ -282,6 +282,177 @@ def carregar_tabela_cega(worksheet_name: str, coluna_chave: str = "DESTINO"):
 
 
 @st.cache_data(ttl=45)
+def carregar_posicoes_ewm():
+    meta_ewm = {"atualizado_em": "", "estoque_total_oficial": 0.0, "mb5b_ton": 0.0, "gr_zone_ton": 0.0}
+    colunas_padrao = ["GRUPO", "POSICAO_SAP", "NOME_EXIBICAO", "STATUS", "MATERIAL_CLASSE", "TONELADAS"]
+
+    def _extrair_linhas_ewm(linhas_raw):
+        if not linhas_raw:
+            return pd.DataFrame(), meta_ewm
+        header_idx = -1
+        for i, row in enumerate(linhas_raw[:10]):
+            vals = [str(c).strip() for c in row]
+            norms = [norm_txt(c) for c in vals]
+            if "ATUALIZADO_EM" in norms or "GR_ZONE_TON" in norms or "ESTOQUE_TOTAL_OFICIAL" in norms:
+                for j in range(0, len(norms) - 1, 2):
+                    k_m, v_m = norms[j], vals[j + 1]
+                    if k_m == "ATUALIZADO_EM" and v_m:
+                        meta_ewm["atualizado_em"] = v_m
+                    elif k_m == "ESTOQUE_TOTAL_OFICIAL":
+                        meta_ewm["estoque_total_oficial"] = parse_num_ptbr(v_m)
+                    elif k_m == "MB5B_TON":
+                        meta_ewm["mb5b_ton"] = parse_num_ptbr(v_m)
+                    elif k_m == "GR_ZONE_TON":
+                        meta_ewm["gr_zone_ton"] = parse_num_ptbr(v_m)
+            if "GRUPO" in norms and ("POSICAO_SAP" in norms or "NOME_EXIBICAO" in norms):
+                header_idx = i
+                break
+        if header_idx == -1:
+            return pd.DataFrame(), meta_ewm
+        regs = []
+        for row in linhas_raw[header_idx + 1:]:
+            vals = [str(c).strip() if pd.notna(c) else "" for c in row]
+            if not any(vals):
+                continue
+            vals = (vals + [""] * 6)[:6]
+            if not vals[1] and not vals[2]:
+                continue
+            regs.append(vals)
+        return pd.DataFrame(regs, columns=colunas_padrao), meta_ewm
+
+    try:
+        cliente = None
+        if hasattr(st, "secrets") and "gcp_service_account" in st.secrets:
+            cliente = gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
+        elif os.path.exists("credentials.json"):
+            cliente = gspread.service_account(filename="credentials.json")
+        if cliente is not None:
+            planilha = cliente.open_by_key(SHEET_ID)
+            for ws in planilha.worksheets():
+                if norm_txt(ws.title) == "POSICOES_ESTOQUE_EWM":
+                    df_g, meta_g = _extrair_linhas_ewm(ws.get_all_values())
+                    if not df_g.empty:
+                        return df_g, meta_g
+                    break
+    except Exception:
+        pass
+
+    try:
+        url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={urllib.parse.quote('Posicoes_Estoque_EWM')}"
+        df_raw = pd.read_csv(url, header=None, dtype=str, on_bad_lines="skip").dropna(how="all")
+        if not df_raw.empty:
+            primeira = " ".join(norm_txt(x) for x in df_raw.iloc[0].dropna().tolist())
+            if not ("PREV_CARR" in primeira and "VOL_HOJE" in primeira):
+                return _extrair_linhas_ewm(df_raw.fillna("").values.tolist())
+    except Exception:
+        pass
+    return pd.DataFrame(), meta_ewm
+
+
+@st.cache_data(ttl=60)
+def carregar_parametros_ano():
+    params_out, data_ref_out = {}, ""
+
+    def _parse_linhas_param(linhas_raw):
+        nonlocal data_ref_out
+        for row in linhas_raw:
+            vals = [str(c).strip() if pd.notna(c) else "" for c in row]
+            if len(vals) < 3:
+                continue
+            k = norm_txt(vals[0])
+            if not k or k in ["NAN", "NONE", "PARAMETRO", "CHAVE", "DESCRICAO"]:
+                continue
+            params_out[k] = parse_num_ptbr(vals[2])
+            dp = vals[1].strip()
+            if dp and dp not in ["-", "--", "nan", "None", "DATA"] and not data_ref_out:
+                data_ref_out = dp
+
+    try:
+        cliente = None
+        if hasattr(st, "secrets") and "gcp_service_account" in st.secrets:
+            cliente = gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
+        elif os.path.exists("credentials.json"):
+            cliente = gspread.service_account(filename="credentials.json")
+        if cliente is not None:
+            planilha = cliente.open_by_key(SHEET_ID)
+            for ws in planilha.worksheets():
+                if norm_txt(ws.title) == "PARAMETROS_ANO":
+                    _parse_linhas_param(ws.get_all_values())
+                    if params_out:
+                        return params_out, data_ref_out
+                    break
+    except Exception:
+        pass
+
+    try:
+        url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={urllib.parse.quote('Parametros_Ano')}"
+        df_raw = pd.read_csv(url, header=None, dtype=str, on_bad_lines="skip").dropna(how="all")
+        if not df_raw.empty:
+            primeira = " ".join(norm_txt(x) for x in df_raw.iloc[0].dropna().tolist())
+            if not ("PREV_CARR" in primeira and "VOL_HOJE" in primeira):
+                _parse_linhas_param(df_raw.fillna("").values.tolist())
+    except Exception:
+        pass
+    return params_out, data_ref_out
+
+
+@st.cache_data(ttl=60)
+def carregar_fechamento_mes():
+    def _parse_meses(linhas_raw):
+        itens = []
+        for row in linhas_raw:
+            vals = [str(c).strip() if pd.notna(c) else "" for c in row]
+            if len(vals) < 3:
+                continue
+            mes_s = vals[0].strip()
+            mes_u = norm_txt(mes_s)
+            if not mes_s or mes_u in ["MES", "TOTAL", "NAN", "NONE"] or "TOTAL" in mes_u:
+                continue
+            m_dt = re.match(r"^(\d{1,2})/(\d{2,4})$", mes_s)
+            if not m_dt:
+                continue
+            mm = int(m_dt.group(1))
+            yy = int(m_dt.group(2))
+            if yy < 100:
+                yy += 2000
+            if not (1 <= mm <= 12):
+                continue
+            prod_m = forcar_par(parse_num_ptbr(vals[1]))
+            exp_m = forcar_par(parse_num_ptbr(vals[2]))
+            dif_m = exp_m - prod_m
+            itens.append({"mes_raw": f"{mm:02d}/{yy}", "mm": mm, "yy": yy, "prod": prod_m, "exp": exp_m, "dif": dif_m})
+        return itens
+
+    try:
+        cliente = None
+        if hasattr(st, "secrets") and "gcp_service_account" in st.secrets:
+            cliente = gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
+        elif os.path.exists("credentials.json"):
+            cliente = gspread.service_account(filename="credentials.json")
+        if cliente is not None:
+            planilha = cliente.open_by_key(SHEET_ID)
+            for ws in planilha.worksheets():
+                if norm_txt(ws.title) == "FECHAMENTO_MES":
+                    res = _parse_meses(ws.get_all_values())
+                    if res:
+                        return res
+                    break
+    except Exception:
+        pass
+
+    try:
+        url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={urllib.parse.quote('Fechamento_Mes')}"
+        df_raw = pd.read_csv(url, header=None, dtype=str, on_bad_lines="skip").dropna(how="all")
+        if not df_raw.empty:
+            primeira = " ".join(norm_txt(x) for x in df_raw.iloc[0].dropna().tolist())
+            if not ("PREV_CARR" in primeira and "VOL_HOJE" in primeira):
+                return _parse_meses(df_raw.fillna("").values.tolist())
+    except Exception:
+        pass
+    return []
+
+
+@st.cache_data(ttl=45)
 def carregar_prancheta_direto():
     url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid=806839882"
     try:
@@ -383,17 +554,19 @@ def carregar_dados_otimizados():
     d_rod, _ = carregar_tabela_cega("Rodizio_Frota", "EQUIPAMENTO")
     if d_rod.empty:
         d_rod = carregar_dados_nuvem("Rodizio_Frota", cabecalho=0)
+    d_ewm, meta_ewm = carregar_posicoes_ewm()
     d_pran = carregar_prancheta_direto()
     return (
         d_dash, d_qual, d_lin, d_alert, d_cache, d_virada, d_bal, d_baf,
-        d_pran, d_pat, h_pat, d_tr, d_disp_eq, h_disp_eq, d_prev, h_prev, d_rod
+        d_pran, d_pat, h_pat, d_tr, d_disp_eq, h_disp_eq, d_prev, h_prev, d_rod, d_ewm, meta_ewm
     )
 
 
 (
     df_dash, df_qual, df_linhas, df_alertas, df_cache, df_status_virada,
     df_balanco_dest, df_bafometro, df_prancheta, df_patio_dest, hora_att_patio,
-    df_status_tr, df_disp_equip, hora_att_disp, df_prev_insp, hora_att_prev, df_rodizio
+    df_status_tr, df_disp_equip, hora_att_disp, df_prev_insp, hora_att_prev, df_rodizio,
+    df_posicoes_ewm, meta_ewm_info
 ) = carregar_dados_otimizados()
 
 cache_dict = {str(r.iloc[0]).strip(): str(r.iloc[1]).strip() for _, r in df_cache.iterrows()} if not df_cache.empty else {}
@@ -744,6 +917,43 @@ pct_ocup = min(100.0, max(0.0, estoque_total / CAPACIDADE_MAX_ARMAZEM * 100.0))
 tot_calc = soma_seg if soma_seg > 0 else (estoque_total if estoque_total > 0 else 1.0)
 pct_on, pct_off = tot_on / tot_calc * 100.0, tot_off / tot_calc * 100.0
 itens_estoque.sort(key=lambda x: (-x["ton"], x["material"]))
+
+# Mapeamento de Posições EWM (Posicoes_Estoque_EWM)
+ewm_posicoes = {}
+if not df_posicoes_ewm.empty:
+    for _, rewm in df_posicoes_ewm.iterrows():
+        grp_e = norm_txt(rewm.get("GRUPO", ""))
+        sap_e = str(rewm.get("POSICAO_SAP", "")).strip().upper()
+        nome_e = str(rewm.get("NOME_EXIBICAO", "")).strip() or sap_e
+        st_e = str(rewm.get("STATUS", "DISPONÍVEL")).strip().upper() or "DISPONÍVEL"
+        mat_e = str(rewm.get("MATERIAL_CLASSE", "--")).strip()
+        if mat_e.upper() in ["", "NAN", "NONE", "-"]:
+            mat_e = "--"
+        ton_e = forcar_par(parse_num_ptbr(rewm.get("TONELADAS", 0)))
+        reg_ewm = {
+            "grupo": grp_e,
+            "sap": sap_e,
+            "nome": nome_e,
+            "status": st_e,
+            "material": mat_e,
+            "ton": ton_e,
+        }
+        ch_nome = norm_txt(nome_e)
+        ch_curto = ch_nome.split("/")[0].strip()
+        ch_sap = norm_txt(sap_e)
+        ewm_posicoes[ch_nome] = reg_ewm
+        ewm_posicoes[ch_curto] = reg_ewm
+        if ch_sap:
+            ewm_posicoes[ch_sap] = reg_ewm
+
+gr_zone_reg = ewm_posicoes.get("GR-ZONE", {"nome": "GR-ZONE", "status": "RECEBIMENTO", "material": "--", "ton": forcar_par(meta_ewm_info.get("gr_zone_ton", 0))})
+ajus1_reg = ewm_posicoes.get("AJUS-001", {"nome": "AJUS-001", "status": "DISPONÍVEL", "material": "--", "ton": 0})
+ajus2_reg = ewm_posicoes.get("AJUS-002", {"nome": "AJUS-002", "status": "DISPONÍVEL", "material": "--", "ton": 0})
+gr_zone_ton = gr_zone_reg["ton"] if gr_zone_reg["ton"] > 0 else forcar_par(meta_ewm_info.get("gr_zone_ton", 0))
+ajus1_ton, ajus2_ton = ajus1_reg["ton"], ajus2_reg["ton"]
+ajuste_total_ton = forcar_par(ajus1_ton + ajus2_ton)
+att_ewm_str = str(meta_ewm_info.get("atualizado_em", "")).strip()
+txt_est = f"Base {att_ewm_str.split(' ')[1][:5]}" if att_ewm_str and " " in att_ewm_str else ""
 
 
 # ==============================================================================
@@ -1124,35 +1334,53 @@ tot_saldo_geral = tot_saldo_transf + tot_saldo_mi
 
 
 # ==============================================================================
-# ⚙️ COMPARATIVO ANUAL
+# ⚙️ COMPARATIVO ANUAL (Parametros_Ano + Fechamento_Mes — REGRA EXATA DO MOBILE)
 # ==============================================================================
-df_param, _ = carregar_tabela_cega("Parametros_Ano", "PARAMETRO")
-if df_param.empty:
-    df_param = carregar_dados_nuvem("Parametros_Ano", cabecalho=0)
-params, data_ref_ano = {}, ""
-if not df_param.empty:
-    df_param.columns = [str(c).strip().upper() for c in df_param.columns]
-    for _, r in df_param.iterrows():
-        k = str(r.get("PARAMETRO", "")).strip().upper()
-        if not k or k in ["NAN", "NONE", "PARAMETRO"]: continue
-        params[k] = parse_num_ptbr(r.get("VALOR", 0))
-        dp = str(r.get("DATA", "")).strip()
-        if dp and dp not in ["-", "--", "nan", "None"] and not data_ref_ano: data_ref_ano = dp
+params, data_ref_ano = carregar_parametros_ano()
+meses_fechamento = carregar_fechamento_mes()
 
 d_res = max(1, (date(hoje_date.year, 12, 31) - hoje_date).days)
-carr_base, prod_base = params.get("CARREGAMENTO_BASE", 0.0), params.get("PRODUCAO_BASE", 0.0)
-meta_est = forcar_par(params.get("META_ESTOQUE_ANO", 3468.0))
-if meta_est < 100: meta_est = 3468
-carr_dia, prod_dia = params.get("CARREGAMENTO_DIA", 0.0), params.get("PRODUCAO_DIA", 0.0)
-tot_carr, tot_prod = params.get("TOTAL_CARREGAMENTO", 0.0), params.get("TOTAL_PRODUCAO", 0.0)
-ca_at = forcar_par(max(tot_carr, carr_base + max(vol_hoje, carr_dia))) if carr_base > 0 else forcar_par(tot_carr if tot_carr > 0 else (1604858.0 + vol_hoje))
-pa_at = forcar_par(max(tot_prod, prod_base + max(prod_hoje_calc, prod_dia))) if prod_base > 0 else forcar_par(tot_prod if tot_prod > 0 else (1607494.0 + prod_hoje_calc))
-df_pc = forcar_par(abs(pa_at - ca_at))
-if ca_at >= pa_at: tv, cv = f"+{fmt(df_pc)} t (Expedição Superando)", "#00D672"
-else: tv, cv = f"+{fmt(df_pc)} t (Produção Superando)", "#FF9F1C"
-mdc = forcar_par(5200.0 + (max(0.0, estoque_total - meta_est) / d_res))
-ppf = forcar_par(pa_at + d_res * 5200.0)
-pcf = forcar_par(ca_at + ((estoque_total + d_res * 5200.0) - meta_est))
+carr_base = params.get("CARREGAMENTO_BASE", 0.0)
+prod_base = params.get("PRODUCAO_BASE", 0.0)
+meta_est_ano = forcar_par(params.get("META_ESTOQUE_ANO", 3468.0))
+if meta_est_ano < 100:
+    meta_est_ano = 3468
+meta_est = meta_est_ano
+carr_dia = params.get("CARREGAMENTO_DIA", 0.0)
+prod_dia = params.get("PRODUCAO_DIA", 0.0)
+tot_carr = params.get("TOTAL_CARREGAMENTO", 0.0)
+tot_prod = params.get("TOTAL_PRODUCAO", 0.0)
+
+if tot_carr > 0:
+    ca_at = forcar_par(tot_carr)
+elif carr_base > 0:
+    ca_at = forcar_par(carr_base + max(vol_hoje, carr_dia))
+else:
+    ca_at = forcar_par(1604858.0 + vol_hoje)
+
+if tot_prod > 0:
+    pa_at = forcar_par(tot_prod)
+elif prod_base > 0:
+    pa_at = forcar_par(prod_base + max(prod_hoje_calc, prod_dia))
+else:
+    pa_at = forcar_par(1607494.0 + prod_hoje_calc)
+
+if "DIFERENCA_ESTOQUE" in params:
+    dif_est_raw = params["DIFERENCA_ESTOQUE"]
+    exp_supera = dif_est_raw >= 0
+    df_pc = forcar_par(abs(dif_est_raw))
+else:
+    exp_supera = ca_at >= pa_at
+    df_pc = forcar_par(abs(pa_at - ca_at))
+
+if exp_supera:
+    tv, cv = f"+{fmt(df_pc)} t (Expedição Superando)", "#00D672"
+else:
+    tv, cv = f"+{fmt(df_pc)} t (Produção Superando)", "#FF9F1C"
+
+mdc = forcar_par(5200.0 + (max(0.0, estoque_total - meta_est_ano) / d_res))
+ppf = forcar_par(pa_at + (d_res * 5200.0))
+pcf = forcar_par(ca_at + ((estoque_total + (d_res * 5200.0)) - meta_est_ano))
 
 
 def ordena_dest(d):
@@ -1233,12 +1461,18 @@ CSS_EXECUTIVE = """
 
 /* BADGES DE DISPONIBILIDADE DE EQUIPAMENTOS POR CLASSE */.eq-badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 8px; margin-bottom: 10px; }.eq-badge { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 9px; background: #060b14; border: 1px solid rgba(0, 214, 114, 0.34); border-left: 3px solid #00D672; }.eq-badge.is-off { background: rgba(231, 76, 60, 0.08); border-color: rgba(231, 76, 60, 0.48); border-left: 3px solid #E74C3C; }.eq-tag { display: flex; align-items: center; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; font-weight: 800; color: #ffffff; }.eq-meta { font-size: 0.65rem; color: #cbd5e1; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
 
+/* MODAIS PANORÂMICOS EXECUTIVOS (ESTOQUE EWM 1080px + PRODUÇÃO VS EXPEDIÇÃO 1040px) */.md-wide-est { width: min(1080px, 95vw) !important; max-height: 91vh !important; }.md-wide-ano { width: min(1040px, 95vw) !important; max-height: 91vh !important; }
+
+/* MODAL ESTOQUE FÍSICO + PLANTA BAIXA EWM (2 COLUNAS LADO A LADO) */.est-split { display: grid; grid-template-columns: 42fr 58fr; gap: 12px; align-items: start; }.est-panel { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 11px; padding: 9px 10px; min-width: 0; }.ewm-leg { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.62rem; font-weight: 700; color: #cbd5e1; text-transform: none; letter-spacing: 0; }.ewm-leg span { display: inline-flex; align-items: center; gap: 4px; }.ewm-blueprint { background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.05) 0%, transparent 70%), repeating-linear-gradient(0deg, rgba(148, 163, 184, 0.035) 0px, rgba(148, 163, 184, 0.035) 1px, transparent 1px, transparent 16px), repeating-linear-gradient(90deg, rgba(148, 163, 184, 0.035) 0px, rgba(148, 163, 184, 0.035) 1px, transparent 1px, transparent 16px), #050911; border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 10px; padding: 8px; }.ewm-grid { display: grid; grid-template-columns: 24px minmax(0, 1fr) 30px minmax(0, 1fr); grid-template-rows: repeat(9, minmax(38px, auto)); gap: 5px; align-items: stretch; }.ewm-side-tag { display: flex; align-items: center; justify-content: center; border-radius: 6px; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.56rem; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; text-align: center; padding: 4px 2px; }.ewm-portao { grid-column: 1; grid-row: 1 / span 2; background: rgba(56, 189, 248, 0.10); border: 1px solid rgba(56, 189, 248, 0.40); color: #7dd3fc; }.ewm-linprod { grid-column: 1; grid-row: 4 / span 4; background: rgba(0, 214, 114, 0.10); border: 1px solid rgba(0, 214, 114, 0.38); color: #6ee7b7; }.ewm-corridor { grid-column: 3; grid-row: 1 / span 9; position: relative; border-radius: 7px; background: linear-gradient(180deg, rgba(15, 23, 42, 0.95) 0%, rgba(10, 16, 28, 0.98) 100%); border: 1px dashed rgba(148, 163, 184, 0.28); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 2px; overflow: hidden; }.ewm-corridor::before { content: ""; position: absolute; top: 24px; bottom: 24px; left: 50%; border-left: 1.5px dashed rgba(255, 214, 0, 0.32); transform: translateX(-50%); pointer-events: none; }.ewm-corridor-txt { position: relative; z-index: 1; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.56rem; font-weight: 800; letter-spacing: 1.2px; color: #94a3b8; text-transform: uppercase; background: #0c1424; padding: 6px 2px; border-radius: 4px; }.ewm-adm { grid-column: 4; grid-row: 1; background: linear-gradient(180deg, #161f2e 0%, #101723 100%); border: 1px solid #334155; border-radius: 7px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; color: #94a3b8; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }.ewm-c34-wrap { grid-column: 4; grid-row: 4 / span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 3px; border-radius: 8px; background: rgba(56, 189, 248, 0.05); border: 1px dashed rgba(56, 189, 248, 0.26); }.ewm-bay { border-radius: 7px; padding: 4px 7px; border: 1px solid var(--bc); border-left: 3px solid var(--bc); background: var(--bg); display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; transition: transform 0.14s ease, box-shadow 0.14s ease; }.ewm-bay:hover { transform: translateY(-1px); box-shadow: 0 0 10px rgba(0, 0, 0, 0.5); }.ewm-bay-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }.ewm-bay-code { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 800; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ewm-bay-st { font-size: 0.54rem; font-weight: 800; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--bc); color: var(--bc); background: rgba(6, 11, 20, 0.72); white-space: nowrap; flex-shrink: 0; letter-spacing: 0.2px; }.ewm-bay-load { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 0.66rem; font-family: 'JetBrains Mono', monospace; }.ewm-bay-mat { color: #e2e8f0; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ewm-bay-ton { color: var(--bc); font-weight: 800; white-space: nowrap; flex-shrink: 0; }.ewm-c34-wrap .ewm-bay { padding: 5px 6px; }.ewm-c34-wrap .ewm-bay-st { font-size: 0.5rem; padding: 1px 4px; }.ewm-c34-wrap .ewm-bay-load { font-size: 0.62rem; }.ewm-footer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 7px; padding-top: 7px; border-top: 1px dashed rgba(148, 163, 184, 0.22); }
+
+/* MODAL PRODUÇÃO VS EXPEDIÇÃO UNIFICADO (SEM ABAS — 4 KPIs + GRÁFICO + TABELA MENSAL) */.ano-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 11px; }.ano-kpi { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-left: 3px solid var(--c); border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; justify-content: space-between; gap: 3px; min-width: 0; }.ano-kpi .ak-l { color: #94a3b8; font-size: 0.63rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.35px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ano-kpi .ak-v { color: #ffffff; font-size: 1.28rem; font-weight: 800; line-height: 1.12; }.ano-kpi .ak-s { color: #94a3b8; font-size: 0.67rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ano-split { display: grid; grid-template-columns: 52fr 48fr; gap: 12px; align-items: start; }.ano-card { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 11px; padding: 10px 11px; min-width: 0; }.ano-bar-list { display: flex; flex-direction: column; gap: 2.5px; }.ano-m-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; gap: 6px; padding: 2px 5px; border-radius: 6px; border: 1px solid transparent; }.ano-m-row.is-now { background: rgba(0, 214, 114, 0.09); border-color: rgba(0, 214, 114, 0.38); }.ano-m-lbl { display: inline-flex; align-items: center; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; font-weight: 800; color: #e2e8f0; white-space: nowrap; }.ano-now-tag { font-size: 0.5rem; font-weight: 800; padding: 1px 4px; border-radius: 4px; background: rgba(0, 214, 114, 0.22); border: 1px solid rgba(0, 214, 114, 0.55); color: #00FF7F; letter-spacing: 0.2px; }.ano-m-bars { display: flex; flex-direction: column; gap: 2px; min-width: 0; }.ano-m-track { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 6px; }.ano-m-rail { height: 6px; border-radius: 999px; background: #101b2e; overflow: hidden; }.ano-m-fill { height: 100%; border-radius: 999px; }.ano-m-num { font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; font-weight: 700; text-align: right; white-space: nowrap; line-height: 1.1; }table.tb tr.row-atual td { background: rgba(0, 214, 114, 0.09); }table.tb tr.row-total td { background: rgba(56, 189, 248, 0.10); border-top: 1.5px solid rgba(56, 189, 248, 0.38); font-weight: 800; color: #ffffff; }
+
 /* SCROLLBAR FINA EXECUTIVA (APENAS INTERNA AOS MODAIS) */::-webkit-scrollbar { width: 6px; height: 6px; }::-webkit-scrollbar-track { background: #060b14; }::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }::-webkit-scrollbar-thumb:hover { background: #334155; }
 
 /* ==========================================================================
    RESPONSIVIDADE < 1280px (TABLET / JANELA REDUZIDA SEM QUEBRA DE ABAS)
    ========================================================================== */
-@media (max-width: 1279px) {#app { display: flex; flex-direction: column; min-height: 100vh; width: 100%; }.sb { position: sticky; top: 0; width: 100%; height: auto; border-right: none; border-bottom: 1px solid rgba(0, 214, 114, 0.22); padding: 8px 12px; gap: 8px; }.sb-logo { flex-direction: row; align-items: center; justify-content: space-between; min-height: auto; margin-bottom: 0; padding-bottom: 6px; gap: 10px; }.sb-eldorado { height: 42px; padding: 5px 10px; }.sb-eldorado img, .sb-eldorado svg { max-height: 30px; }.sb-brand-div { display: none; }.sb-nav { flex-direction: row; justify-content: flex-start; overflow-x: auto; gap: 6px; padding-bottom: 2px; }.sb-st { display: none; }.dash { padding: 10px 12px 54px 12px; display: flex; flex-direction: column; gap: 10px; }.hd { grid-template-columns: 1fr; justify-items: center; padding: 10px 12px; gap: 8px; }.hd-left, .hd-right-wrap { justify-self: center; flex-wrap: wrap; justify-content: center; }.r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.r3 { grid-template-columns: 1fr; }.r4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.chart-wrap { min-height: 220px; }.lab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.shift-grid { grid-template-columns: 1fr; }
+@media (max-width: 1279px) {#app { display: flex; flex-direction: column; min-height: 100vh; width: 100%; }.sb { position: sticky; top: 0; width: 100%; height: auto; border-right: none; border-bottom: 1px solid rgba(0, 214, 114, 0.22); padding: 8px 12px; gap: 8px; }.sb-logo { flex-direction: row; align-items: center; justify-content: space-between; min-height: auto; margin-bottom: 0; padding-bottom: 6px; gap: 10px; }.sb-eldorado { height: 42px; padding: 5px 10px; }.sb-eldorado img, .sb-eldorado svg { max-height: 30px; }.sb-brand-div { display: none; }.sb-nav { flex-direction: row; justify-content: flex-start; overflow-x: auto; gap: 6px; padding-bottom: 2px; }.sb-st { display: none; }.dash { padding: 10px 12px 54px 12px; display: flex; flex-direction: column; gap: 10px; }.hd { grid-template-columns: 1fr; justify-items: center; padding: 10px 12px; gap: 8px; }.hd-left, .hd-right-wrap { justify-self: center; flex-wrap: wrap; justify-content: center; }.r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.r3 { grid-template-columns: 1fr; }.r4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.chart-wrap { min-height: 220px; }.lab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.shift-grid { grid-template-columns: 1fr; }.est-split, .ano-split { grid-template-columns: 1fr; }.ano-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>
 """
@@ -1289,12 +1523,13 @@ def box(titulo, ico, corpo, cor="rgba(0, 214, 114, 0.18)"):
     )
 
 
-def modal(id_, titulo, ico, corpo, cor="rgba(0, 214, 114, 0.32)", extra="", sec_id=""):
+def modal(id_, titulo, ico, corpo, cor="rgba(0, 214, 114, 0.32)", extra="", sec_id="", box_cls=""):
     ex_html = f'<span class="md-extra">{esc(extra)}</span>' if extra else ""
     anchor_sec = f'<div id="{sec_id}"></div>' if sec_id else ""
+    cls_full = f"md-box {box_cls}".strip()
     return (
         f'<div class="md" id="{id_}"><a class="md-bg" href="#sec-topo" aria-label="Fechar"></a>'
-        f'<div class="md-box" style="border-color:{cor};">'
+        f'<div class="{cls_full}" style="border-color:{cor};">'
         f'<div class="md-hd"><div class="md-title"><span>{ico}</span>{titulo}{ex_html}</div>'
         f'<a class="md-x" href="#sec-topo" title="Fechar">✕</a></div>'
         f'<div class="md-body">{anchor_sec}{corpo}</div></div></div>'
@@ -1758,7 +1993,85 @@ ped_html = (
     f'</div></div>'
 )
 
-# ---------- MODAL ESTOQUE FÍSICO ----------
+# ---------- MODAL ESTOQUE FÍSICO + PLANTA BAIXA DO ARMAZÉM (EWM) ----------
+def _estilo_status_ewm(status_raw: str):
+    st_u = norm_txt(status_raw)
+    if "OCUP" in st_u:
+        return "OCUPADA", "#FF2E2E", "rgba(255, 46, 46, 0.16)"
+    if "CARREG" in st_u:
+        return "CARREGANDO", "#FFD600", "rgba(255, 214, 0, 0.16)"
+    if "ARMAZ" in st_u:
+        return "ARMAZENANDO", "#38bdf8", "rgba(56, 189, 248, 0.16)"
+    if "RECEB" in st_u:
+        return "RECEBIMENTO", "#38bdf8", "rgba(56, 189, 248, 0.14)"
+    return "DISPONÍVEL", "#00FF7F", "rgba(0, 255, 127, 0.07)"
+
+
+def _render_baia_ewm(chave: str, rotulo_padrao: str, grid_style: str = "", extra_sub: str = ""):
+    reg = ewm_posicoes.get(norm_txt(chave)) or ewm_posicoes.get(norm_txt(rotulo_padrao.split("/")[0].strip())) or {}
+    nome_show = reg.get("nome") or rotulo_padrao
+    st_lbl, cor_b, bg_b = _estilo_status_ewm(reg.get("status", "DISPONÍVEL"))
+    mat_show = reg.get("material", "--")
+    ton_show = int(reg.get("ton", 0) or 0)
+
+    if ton_show > 0:
+        mat_txt = esc(mat_show) if mat_show not in ["", "--"] else (esc(extra_sub) if extra_sub else "CARGA")
+        load_html = (
+            f'<div class="ewm-bay-load">'
+            f'<span class="ewm-bay-mat">{mat_txt}</span>'
+            f'<span class="ewm-bay-ton tnum">{fmt(ton_show)} t</span>'
+            f'</div>'
+        )
+    elif extra_sub:
+        load_html = f'<div class="ewm-bay-load"><span style="color:#64748b;font-size:.58rem;">{esc(extra_sub)}</span><span></span></div>'
+    else:
+        load_html = ""
+
+    st_attr = f'{grid_style};--bc:{cor_b};--bg:{bg_b};' if grid_style else f'--bc:{cor_b};--bg:{bg_b};'
+    return (
+        f'<div class="ewm-bay" style="{st_attr}">'
+        f'<div class="ewm-bay-top">'
+        f'<span class="ewm-bay-code">{esc(nome_show)}</span>'
+        f'<span class="ewm-bay-st">{esc(st_lbl)}</span>'
+        f'</div>'
+        f'{load_html}'
+        f'</div>'
+    )
+
+
+planta_armazem_html = (
+    f'<div class="ewm-blueprint">'
+    f'<div class="ewm-grid">'
+    f'<div class="ewm-side-tag ewm-portao">🚪 PORTÃO</div>'
+    f'<div class="ewm-side-tag ewm-linprod">⚙️ LINHA DE PRODUÇÃO</div>'
+    + _render_baia_ewm("A01", "A01", "grid-column:2;grid-row:1")
+    + _render_baia_ewm("A02", "A02", "grid-column:2;grid-row:2")
+    + _render_baia_ewm("A03", "A03", "grid-column:2;grid-row:3")
+    + _render_baia_ewm("A04", "A04", "grid-column:2;grid-row:4")
+    + _render_baia_ewm("B01", "B01", "grid-column:2;grid-row:5 / span 2", "7 colunas")
+    + _render_baia_ewm("B02", "B02", "grid-column:2;grid-row:7")
+    + _render_baia_ewm("B03", "B03", "grid-column:2;grid-row:8")
+    + _render_baia_ewm("B04", "B04 / ARAME", "grid-column:2;grid-row:9")
+    + '<div class="ewm-corridor"><span style="font-size:.66rem;z-index:1;">🚛</span><span class="ewm-corridor-txt">DOCAS • CORREDOR CENTRAL</span><span style="font-size:.66rem;z-index:1;">🚛</span></div>'
+    + '<div class="ewm-adm">🏢 SALA DE DESCANÇO / ESCRITÓRIO ADM</div>'
+    + _render_baia_ewm("C01", "C01 / ESTAC", "grid-column:4;grid-row:2")
+    + _render_baia_ewm("C02", "C02", "grid-column:4;grid-row:3")
+    + '<div class="ewm-c34-wrap">'
+    + _render_baia_ewm("C03", "C03")
+    + _render_baia_ewm("C04", "C04")
+    + '</div>'
+    + _render_baia_ewm("D01", "D01", "grid-column:4;grid-row:6")
+    + _render_baia_ewm("D02", "D02", "grid-column:4;grid-row:7")
+    + _render_baia_ewm("D03", "D03", "grid-column:4;grid-row:8")
+    + _render_baia_ewm("D04", "D04 / AVA", "grid-column:4;grid-row:9")
+    + '</div>'
+    + '<div class="ewm-footer">'
+    + _render_baia_ewm("AJUS-001", "AJUS-001")
+    + _render_baia_ewm("AJUS-002", "AJUS-002")
+    + _render_baia_ewm("GR-ZONE", "GR-ZONE", extra_sub="Recebimento")
+    + '</div></div>'
+)
+
 linhas_est = "".join(
     f'<tr><td>📦 <b>{esc(i["material"])}</b></td>'
     f'<td><span class="pill" style="background:transparent;border:1px solid {CORES_CLASSE.get(i["classe"], "#38bdf8")};color:{CORES_CLASSE.get(i["classe"], "#38bdf8")};">{esc(i["classe"])}</span></td>'
@@ -1766,20 +2079,40 @@ linhas_est = "".join(
     for i in itens_estoque
 ) or '<tr><td colspan="3" style="color:#64748b;text-align:center;">Aguardando dados segregados...</td></tr>'
 
+leg_ewm_html = (
+    '<span class="ewm-leg">'
+    '<span><i class="dot" style="background:#FF2E2E;width:7px;height:7px;"></i>Ocupada</span>'
+    '<span><i class="dot" style="background:#FFD600;width:7px;height:7px;"></i>Carregando</span>'
+    '<span><i class="dot" style="background:#38bdf8;width:7px;height:7px;"></i>Armazenando</span>'
+    '<span><i class="dot" style="background:#00FF7F;width:7px;height:7px;"></i>Disponível</span>'
+    '</span>'
+)
+
 est_html = (
-    f'<div class="exp-strip" style="border-color:rgba(0,255,127,0.25);">'
+    f'<div class="exp-strip" style="border-color:rgba(0,255,127,0.25);margin-bottom:8px;">'
     f'<div class="exp-strip-top"><span>Ocupação do Armazém: <b class="tnum" style="color:#fff;">{fmt(estoque_total)} t</b> de <b class="tnum" style="color:#fff;">{fmt(CAPACIDADE_MAX_ARMAZEM)} t</b></span>'
     f'<b class="tnum" style="color:#00FF7F;">{pct_ocup:.1f}%</b></div>'
     f'<div class="bar" style="--c:#00FF7F;height:6px;margin:0;"><div style="width:{pct_ocup:.1f}%"></div></div>'
     f'</div>'
     f'<div class="cols" style="margin-bottom:8px;">'
-    f'<div class="mini" style="border-color:rgba(0,255,127,0.4);"><div class="a" style="color:#00FF7F;">On-Grade (EQ)</div><div class="b">{fmt(tot_on)} t <small style="font-size:.68rem;color:#94a3b8;">({pct_on:.0f}%)</small></div></div>'
-    f'<div class="mini" style="border-color:rgba(255,140,0,0.4);"><div class="a" style="color:#FF8C00;">Off-Grade</div><div class="b">{fmt(tot_off)} t <small style="font-size:.68rem;color:#94a3b8;">({pct_off:.0f}%)</small></div></div>'
+    f'<div class="mini" style="border-color:rgba(0,255,127,0.4);"><div class="a" style="color:#00FF7F;">On-Grade (EQ)</div><div class="b">{fmt(tot_on)} t <small style="font-size:.66rem;color:#94a3b8;">({pct_on:.0f}%)</small></div></div>'
+    f'<div class="mini" style="border-color:rgba(255,140,0,0.4);"><div class="a" style="color:#FF8C00;">Off-Grade</div><div class="b">{fmt(tot_off)} t <small style="font-size:.66rem;color:#94a3b8;">({pct_off:.0f}%)</small></div></div>'
+    f'<div class="mini" style="border-color:rgba(56,189,248,0.4);"><div class="a" style="color:#38bdf8;">GR-ZONE (Receb.)</div><div class="b" style="color:#38bdf8;">{fmt(gr_zone_ton)} t</div></div>'
+    f'<div class="mini" style="border-color:rgba(255,214,0,0.4);"><div class="a" style="color:#FFD600;">Áreas de Ajuste</div><div class="b" style="color:#FFD600;">{fmt(ajuste_total_ton)} t</div><div style="font-size:.58rem;color:#94a3b8;margin-top:1px;" class="tnum">AJ1: {fmt(ajus1_ton)}t • AJ2: {fmt(ajus2_ton)}t</div></div>'
     f'</div>'
-    f'<div style="display:flex;height:6px;border-radius:999px;overflow:hidden;background:#132036;margin-bottom:10px;">'
+    f'<div style="display:flex;height:5px;border-radius:999px;overflow:hidden;background:#132036;margin-bottom:10px;">'
     f'<div style="width:{pct_on:.1f}%;background:#00FF7F;"></div>'
     f'<div style="width:{pct_off:.1f}%;background:linear-gradient(90deg,#FFD600,#FF8C00,#FF2E2E);"></div></div>'
-    f'<div class="scroll" style="max-height:40vh;"><table class="tb"><tr><th>Material</th><th>Classe</th><th style="text-align:right;">Volume</th></tr>{linhas_est}</table></div>'
+    f'<div class="est-split">'
+    f'<div class="est-panel">'
+    f'<div class="sec-lbl" style="border-color:#00FF7F;margin-top:0;"><span>📦 Materiais Segregados ({len(itens_estoque)})</span><span class="tnum" style="color:#94a3b8;font-size:.64rem;">{fmt(estoque_total)} t</span></div>'
+    f'<div class="scroll" style="max-height:54vh;"><table class="tb"><tr><th>Material</th><th>Classe</th><th style="text-align:right;">Volume</th></tr>{linhas_est}</table></div>'
+    f'</div>'
+    f'<div class="est-panel">'
+    f'<div class="sec-lbl" style="border-color:#38bdf8;margin-top:0;flex-wrap:wrap;gap:6px;"><span>🗺️ Mapa Esquemático (EWM)</span>{leg_ewm_html}</div>'
+    f'{planta_armazem_html}'
+    f'</div>'
+    f'</div>'
 )
 
 # ---------- MODAL DISPONIBILIDADE DE EQUIPAMENTOS (SEGREGADO POR TIPO COM ABAS CSS) ----------
@@ -1883,23 +2216,103 @@ baf_html = (
     f'</div>'
 )
 
-# ---------- MODAL COMPARATIVO ANUAL ----------
+# ---------- MODAL COMPARATIVO ANUAL UNIFICADO (SEM ABAS — KPIs + GRÁFICO + TABELA MENSAL) ----------
+MESES_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
 txt_ano = f"Base {data_ref_ano}" if data_ref_ano else ""
+
+if meses_fechamento:
+    max_mes_vol = max([max(m["prod"], m["exp"]) for m in meses_fechamento] + [1.0])
+    barras_mes_html = ""
+    linhas_mes_html = ""
+    tot_m_prod = tot_m_exp = 0
+    for m in meses_fechamento:
+        lbl_m = f'{MESES_PT[m["mm"] - 1]}/{str(m["yy"])[-2:]}'
+        is_now = (m["mm"] == hoje_date.month and m["yy"] == hoje_date.year)
+        tot_m_prod += m["prod"]
+        tot_m_exp += m["exp"]
+        dif_m = m["dif"]
+        cor_d = "#00D672" if dif_m >= 0 else "#FF9F1C"
+        sinal_d = "+" if dif_m > 0 else ("-" if dif_m < 0 else "")
+        pct_p = min(100.0, max(2.0, (m["prod"] / max_mes_vol) * 100.0)) if m["prod"] > 0 else 0.0
+        pct_e = min(100.0, max(2.0, (m["exp"] / max_mes_vol) * 100.0)) if m["exp"] > 0 else 0.0
+        tag_now = '<span class="ano-now-tag">ATUAL</span>' if is_now else ""
+
+        barras_mes_html += (
+            f'<div class="ano-m-row{" is-now" if is_now else ""}">'
+            f'<div class="ano-m-lbl"><span>{lbl_m}</span>{tag_now}</div>'
+            f'<div class="ano-m-bars">'
+            f'<div class="ano-m-track"><div class="ano-m-rail"><div class="ano-m-fill" style="width:{pct_p:.1f}%;background:#00D672;"></div></div><span class="ano-m-num" style="color:#00D672;">{fmt(m["prod"])} t</span></div>'
+            f'<div class="ano-m-track"><div class="ano-m-rail"><div class="ano-m-fill" style="width:{pct_e:.1f}%;background:#38bdf8;"></div></div><span class="ano-m-num" style="color:#38bdf8;">{fmt(m["exp"])} t</span></div>'
+            f'</div></div>'
+        )
+        linhas_mes_html += (
+            f'<tr class="{"row-atual" if is_now else ""}">'
+            f'<td><b>{lbl_m}</b>{" " + tag_now if is_now else ""}</td>'
+            f'<td style="color:#00D672;font-weight:700;">{fmt(m["prod"])}</td>'
+            f'<td style="color:#38bdf8;font-weight:700;">{fmt(m["exp"])}</td>'
+            f'<td style="color:{cor_d};font-weight:800;text-align:right;">{sinal_d}{fmt(abs(dif_m))}</td>'
+            f'</tr>'
+        )
+
+    tot_m_dif = tot_m_exp - tot_m_prod
+    cor_td = "#00D672" if tot_m_dif >= 0 else "#FF9F1C"
+    sinal_td = "+" if tot_m_dif > 0 else ("-" if tot_m_dif < 0 else "")
+    linhas_mes_html += (
+        f'<tr class="row-total">'
+        f'<td>TOTAL ({len(meses_fechamento)}m)</td>'
+        f'<td style="color:#00D672;">{fmt(tot_m_prod)}</td>'
+        f'<td style="color:#38bdf8;">{fmt(tot_m_exp)}</td>'
+        f'<td style="color:{cor_td};text-align:right;">{sinal_td}{fmt(abs(tot_m_dif))}</td>'
+        f'</tr>'
+    )
+    grafico_mes_html = f'<div class="scroll" style="max-height:60vh;"><div class="ano-bar-list">{barras_mes_html}</div></div>'
+    tabela_mes_html = (
+        f'<div class="scroll" style="max-height:60vh;">'
+        f'<table class="tb"><tr><th>Mês</th><th>Produção (t)</th><th>Expedição (t)</th><th style="text-align:right;">Saldo/Dif. (t)</th></tr>'
+        f'{linhas_mes_html}</table></div>'
+    )
+else:
+    grafico_mes_html = '<div class="dest-empty-bar"><span>Aguardando leitura da aba Fechamento_Mes...</span></div>'
+    tabela_mes_html = '<div class="dest-empty-bar"><span>Sem fechamentos mensais carregados.</span></div>'
+
+leg_ano_html = (
+    '<span class="ewm-leg">'
+    '<span><i class="dot" style="background:#00D672;width:7px;height:7px;"></i>Produção</span>'
+    '<span><i class="dot" style="background:#38bdf8;width:7px;height:7px;"></i>Expedição</span>'
+    '</span>'
+)
+
+sinal_saldo_ano = "+" if exp_supera else "-"
+sub_saldo_ano = "Expedição Superando" if exp_supera else "Produção Superando"
+
 ano_html = (
-    f'<div class="prod-top-bar">'
-    f'<div class="mini" style="text-align:left;border-left:3px solid #38bdf8;">'
-    f'<div class="a" style="color:#38bdf8;">🚚 Expedição Anual Acumulada</div>'
-    f'<div class="b" style="font-size:1.38rem;margin:4px 0;">{fmt(ca_at)} t</div>'
-    f'<div style="color:#94a3b8;font-size:.72rem;">Projeção 31/12: <b class="tnum" style="color:#38bdf8;">{fmt(pcf)} t</b></div></div>'
-    f'<div class="mini" style="text-align:left;border-left:3px solid #00D672;">'
-    f'<div class="a" style="color:#00D672;">🏭 Produção Anual Acumulada</div>'
-    f'<div class="b" style="font-size:1.38rem;margin:4px 0;">{fmt(pa_at)} t</div>'
-    f'<div style="color:#94a3b8;font-size:.72rem;">Projeção 31/12: <b class="tnum" style="color:#00D672;">{fmt(ppf)} t</b></div></div>'
+    f'<div class="ano-kpi-grid">'
+    f'<div class="ano-kpi" style="--c:#38bdf8;">'
+    f'<div class="ak-l" style="color:#38bdf8;">🚚 Expedição Anual Acumulada</div>'
+    f'<div class="ak-v tnum">{fmt(ca_at)} t</div>'
+    f'<div class="ak-s">Projeção 31/12: <b class="tnum" style="color:#38bdf8;">{fmt(pcf)} t</b></div></div>'
+    f'<div class="ano-kpi" style="--c:#00D672;">'
+    f'<div class="ak-l" style="color:#00D672;">🏭 Produção Anual Acumulada</div>'
+    f'<div class="ak-v tnum">{fmt(pa_at)} t</div>'
+    f'<div class="ak-s">Projeção 31/12: <b class="tnum" style="color:#00D672;">{fmt(ppf)} t</b></div></div>'
+    f'<div class="ano-kpi" style="--c:{cv};">'
+    f'<div class="ak-l" style="color:{cv};">⚖️ Saldo / Variação Acumulada</div>'
+    f'<div class="ak-v tnum" style="color:{cv};">{sinal_saldo_ano}{fmt(df_pc)} t</div>'
+    f'<div class="ak-s" style="color:{cv};">{sub_saldo_ano}</div></div>'
+    f'<div class="ano-kpi" style="--c:#FFD600;">'
+    f'<div class="ak-l" style="color:#FFD600;">🎯 Meta Diária Necessária</div>'
+    f'<div class="ak-v tnum" style="color:#FFD600;">{fmt(mdc)} t/dia</div>'
+    f'<div class="ak-s">Meta Est. 31/12: <b class="tnum" style="color:#38bdf8;">{fmt(meta_est_ano)} t</b> • {d_res}d</div></div>'
     f'</div>'
-    f'<div class="cols">'
-    f'<div class="mini" style="text-align:left;"><div class="a">Balanço Acumulado</div><div class="b" style="color:{cv};font-size:.95rem;margin-top:4px;">{tv}</div></div>'
-    f'<div class="mini" style="text-align:left;"><div class="a">Estoque Meta (31/12)</div><div class="b" style="color:#38bdf8;">{fmt(meta_est)} t</div></div>'
-    f'<div class="mini" style="text-align:left;"><div class="a">Meta Diária Necessária ({d_res}d)</div><div class="b" style="color:#FFD600;">{fmt(mdc)} t/dia</div></div>'
+    f'<div class="ano-split">'
+    f'<div class="ano-card">'
+    f'<div class="sec-lbl" style="border-color:#00D672;margin-top:0;"><span>📊 Comparativo Mês a Mês</span>{leg_ano_html}</div>'
+    f'{grafico_mes_html}'
+    f'</div>'
+    f'<div class="ano-card">'
+    f'<div class="sec-lbl" style="border-color:#38bdf8;margin-top:0;"><span>📋 Fechamento Mensal ({hoje_date.year})</span><span style="color:#94a3b8;font-size:.63rem;">Exp. − Prod.</span></div>'
+    f'{tabela_mes_html}'
+    f'</div>'
     f'</div>'
 )
 
@@ -2010,7 +2423,7 @@ est_tile = tile(
     "rgba(0, 255, 127, 0.26)"
 )
 
-tv_curto = f"+{fmt(df_pc)} t ({'Exp.' if ca_at >= pa_at else 'Prod.'})"
+tv_curto = f"+{fmt(df_pc)} t ({'Exp.' if exp_supera else 'Prod.'})"
 ano_tile = tile(
     "md-ano", "Produção vs Expedição", "📊",
     f'<div class="spread-rows">'
@@ -2025,7 +2438,7 @@ ano_tile = tile(
 cor_borda_prev = "rgba(231, 76, 60, 0.42)" if qtd_prev_crit > 0 else ("rgba(255, 214, 0, 0.38)" if qtd_prev_atenc > 0 else "rgba(0, 214, 114, 0.28)")
 prev_tile = tile("md-prev", "Preventiva & Inspeção", "🔧", prev_card_corpo, cor_borda_prev)
 
-# MODAIS EXECUTIVOS COMPACTOS
+# MODAIS EXECUTIVOS COMPACTOS E PANORÂMICOS
 modais = (
     modal("md-prod", "Produção de Celulose", "🏭", prod_resumo + prod_html, "rgba(255, 214, 0, 0.38)", sec_id="sec-prod") +
     modal("md-exp", "Expedição Realizada", "🚚", exp_html, "rgba(0, 214, 114, 0.42)", sec_id="sec-exp") +
@@ -2034,8 +2447,8 @@ modais = (
     modal("md-prev", "Gestão de Preventiva & Inspeção", "🔧", prev_modal_html, "rgba(255, 159, 28, 0.45)", txt_base_prev, sec_id="sec-prev") +
     modal("md-baf", "Auditoria Bafômetro (H&S)", "🩺", baf_html, cor_baf, txt_baf, sec_id="sec-baf") +
     modal("md-ped", "Análise de Pedidos (ZLE087)", "📑", ped_html, "rgba(0, 132, 255, 0.42)", txt_ped) +
-    modal("md-est", "Estoque Físico no Armazém", "📦", est_html, "rgba(0, 255, 127, 0.38)", sec_id="sec-est") +
-    modal("md-ano", "Comparativo Produção vs Expedição", "📊", ano_html, "rgba(56, 189, 248, 0.40)", txt_ano, sec_id="sec-ano")
+    modal("md-est", "Estoque Físico no Armazém", "📦", est_html, "rgba(0, 255, 127, 0.38)", txt_est, sec_id="sec-est", box_cls="md-wide-est") +
+    modal("md-ano", "Comparativo Produção vs Expedição", "📊", ano_html, "rgba(56, 189, 248, 0.40)", txt_ano, sec_id="sec-ano", box_cls="md-wide-ano")
 )
 
 splash_c = """
