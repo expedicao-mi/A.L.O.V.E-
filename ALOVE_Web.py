@@ -1950,7 +1950,7 @@ def svg_donut(segments, center_top, center_sub="", size=98, stroke=12, top_color
 sh_pts = serie_expedicao(hoje_date) if lins_exp else [(0.0, 0)]
 so_pts = serie_expedicao(ontem_date) if lins_exp else [(0.0, 0)]
 def _gerar_projecao_branca(sh_list, vol_atual, prev_24h, dt_ref):
-    # Calcula ritmo base e aplica redução nas janelas de troca de turno / refeição até 24h
+    # Janelas operacionais: troca de turno (23h30-00h30, 07h30-08h30, 15h30-16h30), ceia (03h00-04h00) e refeição (12h00-13h00, 20h00-21h00)
     h_fim = sh_list[-1][0] if sh_list else max(0.0, dt_ref.hour + dt_ref.minute / 60.0)
     v_fim = float(sh_list[-1][1]) if sh_list else float(vol_atual or 0.0)
     meta_24h = float(prev_24h or vol_atual or 0.0)
@@ -1959,11 +1959,16 @@ def _gerar_projecao_branca(sh_list, vol_atual, prev_24h, dt_ref):
     if h_fim >= 23.95:
         return [[round(h_fim, 4), int(round(v_fim))]]
 
-    # Janelas de redução (troca de turno ~00h/08h/16h e refeições ~04h/12h/20h)
-    janelas_pausa = [
-        (0.0, 0.5, 0.35), (7.5, 8.25, 0.35), (15.5, 16.25, 0.35), (23.5, 24.0, 0.35),
-        (3.8, 4.3, 0.65), (11.8, 12.5, 0.65), (19.8, 20.4, 0.65),
+    janelas_operacao = [
+        (0.0, 0.5, 0.35),      # 00h00 - 00h30 (fim troca de turno)
+        (3.0, 4.0, 0.55),      # 03h00 - 04h00 (ceia)
+        (7.5, 8.5, 0.35),      # 07h30 - 08h30 (troca de turno)
+        (12.0, 13.0, 0.55),    # 12h00 - 13h00 (refeição)
+        (15.5, 16.5, 0.35),    # 15h30 - 16h30 (troca de turno)
+        (20.0, 21.0, 0.55),    # 20h00 - 21h00 (refeição)
+        (23.5, 24.0, 0.35),    # 23h30 - 24h00 (início troca de turno)
     ]
+
     step_h = 0.25
     cur_h = h_fim
     pesos = []
@@ -1974,7 +1979,7 @@ def _gerar_projecao_branca(sh_list, vol_atual, prev_24h, dt_ref):
         if dt_ref.weekday() in [6, 0] and mid_h < 8.0:
             fator = 0.0
         else:
-            for ini_j, fim_j, mult_j in janelas_pausa:
+            for ini_j, fim_j, mult_j in janelas_operacao:
                 if ini_j <= mid_h <= fim_j:
                     fator = min(fator, mult_j)
         pesos.append((cur_h, nxt_h, (nxt_h - cur_h) * fator))
@@ -2012,7 +2017,7 @@ html,body{{width:100%;height:100%;overflow:hidden;background:#09101c;font-family
 .btn-exp{{color:#64748b;background:transparent;border:none;font-size:13px;cursor:pointer;padding:0 2px;line-height:1;}}
 .btn-exp:hover{{color:#00D672;}}
 .body{{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;}}
-svg#chart{{width:100%;height:100%;display:block;cursor:crosshair;shape-rendering:geometricPrecision;}}
+canvas#chart{{width:100%;height:100%;display:block;cursor:crosshair;}}
 .tip{{position:absolute;pointer-events:none;display:none;z-index:20;background:rgba(6,11,20,0.96);border:1px solid rgba(0,214,114,0.52);border-radius:8px;padding:6px 9px;box-shadow:0 8px 24px rgba(0,0,0,0.7);font-size:11px;min-width:146px;}}
 .tip-t{{font-family:'JetBrains Mono',monospace;font-size:10px;color:#94a3b8;font-weight:700;margin-bottom:3px;border-bottom:1px solid rgba(148,163,184,0.16);padding-bottom:2px;}}
 .tip-r{{display:flex;justify-content:space-between;align-items:center;gap:10px;font-variant-numeric:tabular-nums;margin-top:2px;}}
@@ -2031,7 +2036,7 @@ svg#chart{{width:100%;height:100%;display:block;cursor:crosshair;shape-rendering
     </div>
   </div>
   <div class="body" id="chartBody">
-    <svg id="chart" preserveAspectRatio="xMidYMid meet"></svg>
+    <canvas id="chart"></canvas>
     <div class="tip" id="tip"></div>
   </div>
 </div>
@@ -2039,6 +2044,7 @@ svg#chart{{width:100%;height:100%;display:block;cursor:crosshair;shape-rendering
 const DATA = {evol_payload_json};
 let curFilter = 'both';
 let showProj = true;
+let geom = null;
 
 function fmtT(n){{ return Math.round(n).toString().replace(/\\B(?=(\\d{{3}})+(?!\\d))/g, '.'); }}
 function fmtH(h){{ const hh = Math.floor(h), mm = Math.min(59, Math.round((h - hh)*60)); return String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0'); }}
@@ -2057,15 +2063,42 @@ function interp(pts, xh){{
   return pts[pts.length-1][1];
 }}
 
-function renderChart(){{
-  const svg = document.getElementById('chart');
+function drawPolyline(ctx, pts, px, py, color, width, dash){{
+  if(!pts || pts.length < 2) return;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.setLineDash(dash || []);
+  ctx.beginPath();
+  pts.forEach((p, idx) => {{
+    const x = px(p[0]), y = py(p[1]);
+    if(idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }});
+  ctx.stroke();
+  ctx.restore();
+}}
+
+function renderChart(hoverXh, hoverPos){{
+  const canvas = document.getElementById('chart');
   const body = document.getElementById('chartBody');
   const rcBox = body ? body.getBoundingClientRect() : {{ width: 720, height: 240 }};
-  const W = Math.max(320, Math.round(rcBox.width || 720));
-  const H = Math.max(150, Math.round(rcBox.height || 240));
-  svg.setAttribute('viewBox', `0 0 ${{W}} ${{H}}`);
+  const W = Math.max(300, Math.round(rcBox.width || 720));
+  const H = Math.max(140, Math.round(rcBox.height || 240));
+  const dpr = Math.min(2.5, window.devicePixelRatio || 1);
 
-  const L=44, R=14, T=10, B=22;
+  if(canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)){{
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+  }}
+
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+
+  const L = 42, R = 12, T = 10, B = 22;
   const sh = DATA.hoje || [[0,0]], so = DATA.ontem || [[0,0]], sp = DATA.proj || [];
   let vals = [1000];
   if(curFilter==='both' || curFilter==='hoje') vals = vals.concat(sh.map(p=>p[1]));
@@ -2077,88 +2110,153 @@ function renderChart(){{
 
   const px = h => L + (h/24)*(W-L-R);
   const py = v => T + (H-T-B)*(1 - v/ymax);
+  geom = {{ W, H, L, R, T, B, ymax, px, py }};
 
-  let s = '<defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00D672" stop-opacity="0.30"/><stop offset="100%" stop-color="#00D672" stop-opacity="0.01"/></linearGradient></defs>';
+  ctx.font = '600 10.5px Inter, -apple-system, sans-serif';
+  ctx.textBaseline = 'middle';
   for(let v=0; v<=ymax; v+=step){{
-    const y = py(v);
-    s += `<line x1="${{L}}" x2="${{W-R}}" y1="${{y.toFixed(1)}}" y2="${{y.toFixed(1)}}" stroke="#16243a" stroke-dasharray="3 3"/>`;
-    s += `<text x="${{L-7}}" y="${{(y+3.5).toFixed(1)}}" fill="#94a3b8" font-size="10.5" font-weight="600" text-anchor="end">${{v>0?(v/1000)+'k':'0'}}</text>`;
+    const y = Math.round(py(v)) + 0.5;
+    ctx.save();
+    ctx.strokeStyle = '#16243a';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(L, y);
+    ctx.lineTo(W - R, y);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'right';
+    ctx.fillText(v > 0 ? (v/1000) + 'k' : '0', L - 7, y);
   }}
+
+  ctx.textAlign = 'center';
   for(let h=0; h<=24; h+=4){{
     const x = px(h);
-    s += `<text x="${{x.toFixed(1)}}" y="${{H-5}}" fill="#94a3b8" font-size="10.5" font-weight="600" text-anchor="middle">${{String(h).padStart(2,'0')}}h</text>`;
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(String(h).padStart(2,'0') + 'h', x, H - 6);
   }}
-  if((curFilter==='both' || curFilter==='ontem') && so.length>1){{
-    const po = so.map(p=>`${{px(p[0]).toFixed(1)}},${{py(p[1]).toFixed(1)}}`).join(' ');
-    s += `<polyline points="${{po}}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4"/>`;
-  }}
-  if((curFilter==='both' || curFilter==='hoje') && sh.length>1){{
-    const ph = sh.map(p=>`${{px(p[0]).toFixed(1)}},${{py(p[1]).toFixed(1)}}`).join(' ');
-    const last = sh[sh.length-1];
-    const area = `${{ph}} ${{px(last[0]).toFixed(1)}},${{py(0).toFixed(1)}} ${{px(0).toFixed(1)}},${{py(0).toFixed(1)}}`;
-    s += `<polygon points="${{area}}" fill="url(#gArea)"/>`;
-    s += `<polyline points="${{ph}}" fill="none" stroke="#00D672" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
-    s += `<circle cx="${{px(last[0]).toFixed(1)}}" cy="${{py(last[1]).toFixed(1)}}" r="3.8" fill="#00D672" stroke="#060b14" stroke-width="1.5"/>`;
-  }}
-  if(showProj && sp.length>1){{
-    const pp = sp.map(p=>`${{px(p[0]).toFixed(1)}},${{py(p[1]).toFixed(1)}}`).join(' ');
-    s += `<polyline points="${{pp}}" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round"/>`;
-  }}
-  s += `<line id="gLine" x1="0" x2="0" y1="${{T}}" y2="${{H-B}}" stroke="rgba(248,250,252,0.45)" stroke-width="1.2" stroke-dasharray="3 3" style="display:none"/>`;
-  s += `<circle id="dotH" cx="0" cy="0" r="4.5" fill="#00FF7F" stroke="#060b14" stroke-width="1.8" style="display:none"/>`;
-  s += `<circle id="dotO" cx="0" cy="0" r="4" fill="#38bdf8" stroke="#060b14" stroke-width="1.8" style="display:none"/>`;
-  s += `<circle id="dotP" cx="0" cy="0" r="4" fill="#ffffff" stroke="#060b14" stroke-width="1.8" style="display:none"/>`;
-  s += `<rect id="hit" x="${{L}}" y="${{T}}" width="${{W-L-R}}" height="${{H-T-B}}" fill="transparent"/>`;
-  svg.innerHTML = s;
 
-  const hit = document.getElementById('hit');
-  const gLine = document.getElementById('gLine');
-  const dotH = document.getElementById('dotH');
-  const dotO = document.getElementById('dotO');
-  const dotP = document.getElementById('dotP');
+  if((curFilter==='both' || curFilter==='ontem') && so.length > 1){{
+    drawPolyline(ctx, so, px, py, '#38bdf8', 2.0, [5, 4]);
+  }}
+
+  if((curFilter==='both' || curFilter==='hoje') && sh.length > 1){{
+    const grad = ctx.createLinearGradient(0, T, 0, H - B);
+    grad.addColorStop(0, 'rgba(0, 214, 114, 0.30)');
+    grad.addColorStop(1, 'rgba(0, 214, 114, 0.01)');
+    ctx.save();
+    ctx.beginPath();
+    sh.forEach((p, idx) => {{
+      const x = px(p[0]), y = py(p[1]);
+      if(idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }});
+    const last = sh[sh.length - 1];
+    ctx.lineTo(px(last[0]), py(0));
+    ctx.lineTo(px(0), py(0));
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.restore();
+
+    drawPolyline(ctx, sh, px, py, '#00D672', 2.6, []);
+
+    ctx.beginPath();
+    ctx.arc(px(last[0]), py(last[1]), 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#00D672';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#060b14';
+    ctx.stroke();
+  }}
+
+  if(showProj && sp.length > 1){{
+    drawPolyline(ctx, sp, px, py, '#ffffff', 2.2, [4, 3]);
+  }}
+
   const tip = document.getElementById('tip');
+  if(typeof hoverXh === 'number' && !Number.isNaN(hoverXh)){{
+    const gx = px(hoverXh);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(gx, T);
+    ctx.lineTo(gx, H - B);
+    ctx.stroke();
+    ctx.restore();
 
-  hit.onmousemove = function(ev){{
-    const rc = svg.getBoundingClientRect();
-    const xSvg = ((ev.clientX - rc.left) / rc.width) * W;
-    const xh = Math.max(0, Math.min(24, ((xSvg - L) / (W - L - R)) * 24));
-    const gx = px(xh);
-    gLine.setAttribute('x1', gx); gLine.setAttribute('x2', gx); gLine.style.display = 'block';
-    const vh = (curFilter==='both'||curFilter==='hoje') ? interp(sh, xh) : null;
-    const vo = (curFilter==='both'||curFilter==='ontem') ? interp(so, xh) : null;
-    const vp = showProj ? interp(sp, xh) : null;
-    if(vh !== null){{ dotH.setAttribute('cx', gx); dotH.setAttribute('cy', py(vh)); dotH.style.display='block'; }} else dotH.style.display='none';
-    if(vo !== null){{ dotO.setAttribute('cx', gx); dotO.setAttribute('cy', py(vo)); dotO.style.display='block'; }} else dotO.style.display='none';
-    if(vp !== null){{ dotP.setAttribute('cx', gx); dotP.setAttribute('cy', py(vp)); dotP.style.display='block'; }} else dotP.style.display='none';
-    if(vh === null && vo === null && vp === null){{ tip.style.display='none'; return; }}
-    let rows = `<div class="tip-t">⏱️ Horário: ${{fmtH(xh)}}</div>`;
-    if(vh !== null) rows += `<div class="tip-r"><span style="color:#00FF7F;font-weight:700;">● Hoje</span><b>${{fmtT(vh)}} t</b></div>`;
-    if(vp !== null) rows += `<div class="tip-r"><span style="color:#ffffff;font-weight:700;">┄ Projeção</span><b>${{fmtT(vp)}} t</b></div>`;
-    if(vo !== null) rows += `<div class="tip-r"><span style="color:#38bdf8;font-weight:700;">● Ontem</span><b>${{fmtT(vo)}} t</b></div>`;
-    tip.innerHTML = rows; tip.style.display = 'block';
-    const br = body.getBoundingClientRect();
-    let tx = ev.clientX - br.left + 12;
-    let ty = ev.clientY - br.top - 16;
-    if(tx + 170 > br.width) tx = ev.clientX - br.left - 174;
-    if(ty < 4) ty = 4;
-    if(ty + 96 > br.height) ty = br.height - 98;
-    tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
-  }};
-  hit.onmouseleave = function(){{ gLine.style.display='none'; dotH.style.display='none'; dotO.style.display='none'; dotP.style.display='none'; tip.style.display='none'; }};
+    const vh = (curFilter==='both'||curFilter==='hoje') ? interp(sh, hoverXh) : null;
+    const vo = (curFilter==='both'||curFilter==='ontem') ? interp(so, hoverXh) : null;
+    const vp = showProj ? interp(sp, hoverXh) : null;
+
+    const drawPt = (val, col) => {{
+      if(val === null) return;
+      ctx.beginPath();
+      ctx.arc(gx, py(val), 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#060b14';
+      ctx.stroke();
+    }};
+    drawPt(vh, '#00FF7F');
+    drawPt(vo, '#38bdf8');
+    drawPt(vp, '#ffffff');
+
+    if(vh !== null || vo !== null || vp !== null){{
+      let rows = `<div class="tip-t">⏱️ Horário: ${{fmtH(hoverXh)}}</div>`;
+      if(vh !== null) rows += `<div class="tip-r"><span style="color:#00FF7F;font-weight:700;">● Hoje</span><b>${{fmtT(vh)}} t</b></div>`;
+      if(vp !== null) rows += `<div class="tip-r"><span style="color:#ffffff;font-weight:700;">┄ Projeção</span><b>${{fmtT(vp)}} t</b></div>`;
+      if(vo !== null) rows += `<div class="tip-r"><span style="color:#38bdf8;font-weight:700;">● Ontem</span><b>${{fmtT(vo)}} t</b></div>`;
+      tip.innerHTML = rows;
+      tip.style.display = 'block';
+      const br = body.getBoundingClientRect();
+      let tx = (hoverPos ? hoverPos.x : (gx - br.left)) + 12;
+      let ty = (hoverPos ? hoverPos.y : T + 8) - 16;
+      if(tx + 170 > br.width) tx = (hoverPos ? hoverPos.x : (gx - br.left)) - 174;
+      if(ty < 4) ty = 4;
+      if(ty + 96 > br.height) ty = br.height - 98;
+      tip.style.left = tx + 'px';
+      tip.style.top = ty + 'px';
+    }} else if(tip){{
+      tip.style.display = 'none';
+    }}
+  }} else if(tip){{
+    tip.style.display = 'none';
+  }}
+
+  ctx.restore();
 }}
+
+(function bindEvents(){{
+  const canvas = document.getElementById('chart');
+  const body = document.getElementById('chartBody');
+  canvas.addEventListener('mousemove', function(ev){{
+    if(!geom || !body) return;
+    const rc = canvas.getBoundingClientRect();
+    const br = body.getBoundingClientRect();
+    const xLocal = ev.clientX - rc.left;
+    const xh = Math.max(0, Math.min(24, ((xLocal - geom.L) / (geom.W - geom.L - geom.R)) * 24));
+    renderChart(xh, {{ x: ev.clientX - br.left, y: ev.clientY - br.top }});
+  }});
+  canvas.addEventListener('mouseleave', function(){{ renderChart(null, null); }});
+}})();
 
 function setFilter(f){{
   curFilter = f;
   document.getElementById('bBoth').className = f==='both' ? 'on' : '';
   document.getElementById('bHoje').className = f==='hoje' ? 'on' : '';
   document.getElementById('bOntem').className = f==='ontem' ? 'on-blue' : '';
-  renderChart();
+  renderChart(null, null);
 }}
 
 function toggleProj(){{
   showProj = !showProj;
   document.getElementById('bProj').className = showProj ? 'on-white' : '';
-  renderChart();
+  renderChart(null, null);
 }}
 
 function syncSlot(){{
@@ -2178,12 +2276,12 @@ function syncSlot(){{
       box.style.setProperty('z-index', '25', 'important');
       fe.style.setProperty('height', r.height + 'px', 'important');
       fe.style.setProperty('width', r.width + 'px', 'important');
-      renderChart();
+      renderChart(null, null);
     }}
   }}catch(e){{}}
 }}
 
-renderChart();
+renderChart(null, null);
 syncSlot();
 try{{
   window.parent.addEventListener('resize', syncSlot);
@@ -3415,14 +3513,12 @@ kpi_prod_card = (
     f'<div class="bar"><div style="width:{pct_prod:.0f}%"></div></div></a>'
 )
 
-pct_exp_kpi = pct_plano_hoje if total_exp_meta > 0 else pct_prog
-sub_exp_kpi = f"Plano: {fmt(total_exp_meta)} t ({pct_plano_hoje_real:.0f}%)" if total_exp_meta > 0 else f"Prev. 24h: {fmt(prev_carr)} t"
 pct_meta_ano = min(100.0, max(0.0, (ca_at / max(pcf, 1.0) * 100.0)))
 
 kpis_c = (
     kpi_prod_card +
     ktile("md-est", "Estoque Físico", "📦", fmt(estoque_total), "t", f"{pct_ocup:.0f}% de 25k • EQ {pct_on:.0f}%", "#00FF7F", pct_ocup) +
-    ktile("md-exp", "Expedição Hoje", "🚚", fmt(total_exp_real if total_exp_real > 0 else vol_hoje), "t", sub_exp_kpi, "#00D672", pct_exp_kpi) +
+    ktile("md-exp", "Expedição Hoje", "🚚", fmt(vol_hoje), "t", f"Prev. 24h: {fmt(prev_carr)} t", "#00D672", pct_prog) +
     ktile("md-ped", "Pedidos ZLE087", "📑", fmt(tot_saldo_geral), "t", f"Tr:{len(pedidos_transf)} • MI:{len(pedidos_mi)} • {n_fim} fim", "#38a9ff") +
     ktile("md-patio", "Pátio Atual", "🏗️", fmt(vol_patio_disponivel), "t", f"{total_veiculos_fisicos} físicos • {dados_patio['PR']['veiculos']} prog.", "#FF9F1C") +
     ktile("md-ano", "Meta Anual", "🎯", fmt(ca_at), "t", f"Ter–Sáb: {fmt(meta_ter_sab)} t/d • Meta: {fmt(meta_est_ano)} t", "#FFD600", pct_meta_ano)
