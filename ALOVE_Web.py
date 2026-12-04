@@ -1950,7 +1950,7 @@ def svg_donut(segments, center_top, center_sub="", size=98, stroke=12, top_color
 sh_pts = serie_expedicao(hoje_date) if lins_exp else [(0.0, 0)]
 so_pts = serie_expedicao(ontem_date) if lins_exp else [(0.0, 0)]
 def _gerar_projecao_branca(sh_list, vol_atual, prev_24h, dt_ref):
-    # Janelas operacionais: troca de turno (23h30-00h30, 07h30-08h30, 15h30-16h30), ceia (03h00-04h00) e refeição (12h00-13h00, 20h00-21h00)
+    # Paradas programadas: troca de turno (23h30-00h30, 07h30-08h30, 15h30-16h30), ceia (03h00-04h00) e refeição (12h00-13h00, 20h00-21h00)
     h_fim = sh_list[-1][0] if sh_list else max(0.0, dt_ref.hour + dt_ref.minute / 60.0)
     v_fim = float(sh_list[-1][1]) if sh_list else float(vol_atual or 0.0)
     meta_24h = float(prev_24h or vol_atual or 0.0)
@@ -1959,39 +1959,41 @@ def _gerar_projecao_branca(sh_list, vol_atual, prev_24h, dt_ref):
     if h_fim >= 23.95:
         return [[round(h_fim, 4), int(round(v_fim))]]
 
-    janelas_operacao = [
-        (0.0, 0.5, 0.35),      # 00h00 - 00h30 (fim troca de turno)
-        (3.0, 4.0, 0.55),      # 03h00 - 04h00 (ceia)
-        (7.5, 8.5, 0.35),      # 07h30 - 08h30 (troca de turno)
-        (12.0, 13.0, 0.55),    # 12h00 - 13h00 (refeição)
-        (15.5, 16.5, 0.35),    # 15h30 - 16h30 (troca de turno)
-        (20.0, 21.0, 0.55),    # 20h00 - 21h00 (refeição)
-        (23.5, 24.0, 0.35),    # 23h30 - 24h00 (início troca de turno)
-    ]
+    def _em_parada(h_val):
+        h_mod = h_val % 24.0
+        if h_mod >= 23.5 or h_mod <= 0.5:
+            return True
+        if 3.0 <= h_mod <= 4.0:
+            return True
+        if 7.5 <= h_mod <= 8.5:
+            return True
+        if 12.0 <= h_mod <= 13.0:
+            return True
+        if 15.5 <= h_mod <= 16.5:
+            return True
+        if 20.0 <= h_mod <= 21.0:
+            return True
+        return False
 
-    step_h = 0.25
+    # Gera pontos de 5 em 5 minutos (1/12 h) para degraus nítidos nas paradas
+    step_h = 1.0 / 12.0
     cur_h = h_fim
-    pesos = []
-    while cur_h < 24.0:
+    intervalos = []
+    while cur_h < 24.0 - 1e-9:
         nxt_h = min(24.0, cur_h + step_h)
         mid_h = (cur_h + nxt_h) / 2.0
-        fator = 1.0
-        if dt_ref.weekday() in [6, 0] and mid_h < 8.0:
-            fator = 0.0
-        else:
-            for ini_j, fim_j, mult_j in janelas_operacao:
-                if ini_j <= mid_h <= fim_j:
-                    fator = min(fator, mult_j)
-        pesos.append((cur_h, nxt_h, (nxt_h - cur_h) * fator))
+        folga_madrugada = (dt_ref.weekday() in [6, 0] and mid_h < 8.0)
+        ativo = (not folga_madrugada) and (not _em_parada(mid_h))
+        intervalos.append((cur_h, nxt_h, (nxt_h - cur_h) if ativo else 0.0))
         cur_h = nxt_h
 
-    soma_pesos = sum(p[2] for p in pesos)
+    horas_ativas = sum(iv[2] for iv in intervalos)
     saldo_rest = max(0.0, meta_24h - v_fim)
     pts_proj = [[round(h_fim, 4), int(round(v_fim))]]
     acum = v_fim
-    for _, nxt_h, w in pesos:
-        if soma_pesos > 0:
-            acum += saldo_rest * (w / soma_pesos)
+    for _, nxt_h, dur_ativa in intervalos:
+        if horas_ativas > 0 and dur_ativa > 0:
+            acum += saldo_rest * (dur_ativa / horas_ativas)
         pts_proj.append([round(nxt_h, 4), int(round(acum))])
     return pts_proj
 
@@ -2018,8 +2020,9 @@ html,body{{width:100%;height:100%;overflow:hidden;background:#09101c;font-family
 .btn-exp:hover{{color:#00D672;}}
 .body{{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;}}
 canvas#chart{{width:100%;height:100%;display:block;cursor:crosshair;}}
-.tip{{position:absolute;pointer-events:none;display:none;z-index:20;background:rgba(6,11,20,0.96);border:1px solid rgba(0,214,114,0.52);border-radius:8px;padding:6px 9px;box-shadow:0 8px 24px rgba(0,0,0,0.7);font-size:11px;min-width:146px;}}
-.tip-t{{font-family:'JetBrains Mono',monospace;font-size:10px;color:#94a3b8;font-weight:700;margin-bottom:3px;border-bottom:1px solid rgba(148,163,184,0.16);padding-bottom:2px;}}
+.tip{{position:absolute;pointer-events:none;display:none;z-index:20;background:rgba(6,11,20,0.96);border:1px solid rgba(0,214,114,0.52);border-radius:8px;padding:6px 9px;box-shadow:0 8px 24px rgba(0,0,0,0.7);font-size:11px;min-width:154px;}}
+.tip-t{{font-family:'JetBrains Mono',monospace;font-size:10px;color:#94a3b8;font-weight:700;margin-bottom:2px;}}
+.tip-s{{font-size:9.5px;font-weight:800;margin-bottom:4px;border-bottom:1px solid rgba(148,163,184,0.16);padding-bottom:3px;}}
 .tip-r{{display:flex;justify-content:space-between;align-items:center;gap:10px;font-variant-numeric:tabular-nums;margin-top:2px;}}
 </style></head><body>
 <div class="card">
@@ -2049,6 +2052,17 @@ let geom = null;
 function fmtT(n){{ return Math.round(n).toString().replace(/\\B(?=(\\d{{3}})+(?!\\d))/g, '.'); }}
 function fmtH(h){{ const hh = Math.floor(h), mm = Math.min(59, Math.round((h - hh)*60)); return String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0'); }}
 function openExp(){{ try{{ window.parent.location.hash = '#md-exp'; }}catch(e){{}} }}
+
+function janelaInfo(xh){{
+  const hm = ((xh % 24) + 24) % 24;
+  if(hm >= 23.5 || hm <= 0.5) return {{ txt: '🔄 Troca de Turno (23h30–00h30)', cor: '#FFD600', parada: true }};
+  if(hm >= 3.0 && hm <= 4.0) return {{ txt: '🍽️ Ceia (03h00–04h00)', cor: '#FF9F1C', parada: true }};
+  if(hm >= 7.5 && hm <= 8.5) return {{ txt: '🔄 Troca de Turno (07h30–08h30)', cor: '#FFD600', parada: true }};
+  if(hm >= 12.0 && hm <= 13.0) return {{ txt: '🍽️ Refeição (12h00–13h00)', cor: '#FF9F1C', parada: true }};
+  if(hm >= 15.5 && hm <= 16.5) return {{ txt: '🔄 Troca de Turno (15h30–16h30)', cor: '#FFD600', parada: true }};
+  if(hm >= 20.0 && hm <= 21.0) return {{ txt: '🍽️ Refeição (20h00–21h00)', cor: '#FF9F1C', parada: true }};
+  return {{ txt: '⚡ Janela Operacional', cor: '#00FF7F', parada: false }};
+}}
 
 function interp(pts, xh){{
   if(!pts || !pts.length) return null;
