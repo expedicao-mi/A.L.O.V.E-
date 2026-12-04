@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import pandas as pd
 from datetime import datetime, timedelta, date
 import os
@@ -18,8 +19,35 @@ import gspread
 # ==============================================================================
 # ⚙️ CONFIGURAÇÃO DA PÁGINA (DESKTOP / WIDE — ATUALIZAÇÃO 5 MINUTOS)
 # ==============================================================================
-LOGO_ALOVE_URL = "https://raw.githubusercontent.com/expedicao-mi/A.L.O.V.E-/main/app_icon.png"
 SHEET_ID = "10FluiIwlynIlPDA74QI8mpHSIrAc-62H1hZNRBsvfCA"
+
+
+def _img_local_b64(caminho_arq: str, mime: str, url_fallback: str) -> str:
+    base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+    candidatos = [
+        os.path.join(base_dir, caminho_arq),
+        caminho_arq,
+        os.path.join(base_dir, "Sistema A.L.O.V.E", "Core", caminho_arq),
+    ]
+    for cam in candidatos:
+        try:
+            if os.path.isfile(cam):
+                with open(cam, "rb") as f:
+                    b64 = base64.b64encode(f.read()).decode("ascii")
+                return f"data:{mime};base64,{b64}"
+        except Exception:
+            pass
+    return url_fallback
+
+
+LOGO_ELDORADO_URL = _img_local_b64(
+    "logo_eldorado.png", "image/png",
+    "https://raw.githubusercontent.com/expedicao-mi/A.L.O.V.E-/main/logo_eldorado.png",
+)
+LOGO_ALOVE_URL = _img_local_b64(
+    "app_icon.png", "image/png",
+    "https://raw.githubusercontent.com/expedicao-mi/A.L.O.V.E-/main/app_icon.png",
+)
 
 st.set_page_config(page_title="A.L.O.V.E. Desktop", page_icon="🚛", layout="wide", initial_sidebar_state="collapsed")
 st_autorefresh(interval=300000, limit=None, key="refresh_desktop")
@@ -28,35 +56,6 @@ st_autorefresh(interval=300000, limit=None, key="refresh_desktop")
 def render_html(html_str: str):
     linhas = [l.strip() for l in html_str.splitlines() if l.strip()]
     st.markdown(" ".join(linhas), unsafe_allow_html=True)
-
-
-@st.cache_data(ttl=3600)
-def carregar_logo_eldorado_html() -> str:
-    base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
-    candidatos = [
-        os.path.join(base_dir, "logo_eldorado.png"),
-        "logo_eldorado.png",
-        os.path.join(base_dir, "Sistema A.L.O.V.E", "Core", "logo_eldorado.png"),
-    ]
-    for cam in candidatos:
-        try:
-            if os.path.isfile(cam):
-                with open(cam, "rb") as f:
-                    b64 = base64.b64encode(f.read()).decode("ascii")
-                return f'<img src="data:image/png;base64,{b64}" alt="Eldorado Brasil">'
-        except Exception:
-            pass
-    return (
-        '<svg viewBox="0 0 220 66" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Eldorado Brasil">'
-        '<g fill="none" stroke="none">'
-        '<path d="M36 9C19.5 9 7 21.5 7 37c0 12.2 8.2 22.3 19.6 25.1-7.4-4.7-12-12.5-12-21.3 0-12.6 9.8-22.4 22.3-22.4 4.2 0 7.9 1.1 10.9 2.9C44.5 14 40.7 9 36 9z" fill="#ffffff"/>'
-        '<path d="M38.5 9.2c8.3 3.2 14.2 10.9 14.2 19.8 0 11.4-9.2 20.4-21 20.4-2.8 0-5.4-.5-7.7-1.4 3.5 3.6 8.6 5.8 14.4 5.8 11.8 0 21.3-9.1 21.3-20.5 0-11.2-8.7-21.4-21.2-24.1z" fill="#00D672"/>'
-        '<path d="M12.5 51.8C17.9 59.1 26.6 63.5 36.6 63.5c9.2 0 17.5-4.1 22.8-10.6 1.3-1.6.1-3.6-1.7-2.4-6.3 4.3-13.5 6.8-21.4 6.8-9.5 0-17.9-2.4-23.8-5.5z" fill="#ffffff"/>'
-        '</g>'
-        '<text x="72" y="40" fill="#ffffff" font-family="Inter,Segoe UI,sans-serif" font-size="29" font-weight="600" letter-spacing="-0.4">Eldorado</text>'
-        '<text x="148" y="59" fill="#00D672" font-family="Inter,Segoe UI,sans-serif" font-size="16.5" font-weight="600" letter-spacing="0.4">Brasil</text>'
-        '</svg>'
-    )
 
 
 # ==============================================================================
@@ -120,6 +119,43 @@ def esc(x):
     return html_lib.escape(str(x))
 
 
+def _obter_cliente_gspread():
+    try:
+        if hasattr(st, "secrets") and "gcp_service_account" in st.secrets:
+            return gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
+        if os.path.exists("credentials.json"):
+            return gspread.service_account(filename="credentials.json")
+    except Exception:
+        pass
+    return None
+
+
+def _ler_aba_bruta(worksheet_name: str):
+    cliente = _obter_cliente_gspread()
+    if cliente is not None:
+        try:
+            planilha = cliente.open_by_key(SHEET_ID)
+            alvo = norm_txt(worksheet_name)
+            for ws in planilha.worksheets():
+                if norm_txt(ws.title) == alvo:
+                    vals = ws.get_all_values()
+                    if vals:
+                        return vals
+                    break
+        except Exception:
+            pass
+    try:
+        url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={urllib.parse.quote(worksheet_name)}"
+        df_raw = pd.read_csv(url, header=None, dtype=str, on_bad_lines="skip").dropna(how="all")
+        if not df_raw.empty:
+            primeira = " ".join(norm_txt(x) for x in df_raw.iloc[0].dropna().tolist())
+            if not ("PREV_CARR" in primeira and "VOL_HOJE" in primeira):
+                return df_raw.fillna("").values.tolist()
+    except Exception:
+        pass
+    return []
+
+
 def _limpar_coluna_gviz(col_norm: str, conhecidos: list) -> str:
     if not col_norm:
         return ""
@@ -151,37 +187,30 @@ def _carregar_csv_publico_flexivel(worksheet_name: str, coluna_chave: str = "DES
         "PERIODO", "POSTO_OFICIAL", "STATUS_ESCALA", "FLUXO", "PARAMETRO", "VALOR", "DATA",
         "MAQUINA", "LINHA", "STATUS_LINHA", "PRODUCAO_T", "DATA_HORA"
     ]
-    sheet_encoded = urllib.parse.quote(worksheet_name)
-    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={sheet_encoded}"
+    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={urllib.parse.quote(worksheet_name)}"
     try:
         df_raw = pd.read_csv(url, header=None, dtype=str, on_bad_lines="skip").dropna(how="all")
         if df_raw.empty:
             return pd.DataFrame(), None
-
         primeira_linha = " ".join(norm_txt(x) for x in df_raw.iloc[0].dropna().tolist())
         if "PREV_CARR" in primeira_linha and "VOL_HOJE" in primeira_linha and chave_norm not in ["PREV_CARR", "DATA_REF"]:
             return pd.DataFrame(), None
 
-        carimbo_att = None
-        header_idx = -1
+        carimbo_att, header_idx = None, -1
         for i in range(min(10, len(df_raw))):
             row_raw = df_raw.iloc[i].fillna("").astype(str).tolist()
             row_vals = [norm_txt(x) for x in row_raw]
-            joined_norm = " ".join(row_vals)
-            joined_raw = " ".join(row_raw)
-            if "ATUALIZADO" in joined_norm and not carimbo_att:
-                m_dt = re.search(r"\d{2}/\d{2}/\d{4}\s+\d{2}:\d{2}(?::\d{2})?", joined_raw)
+            if "ATUALIZADO" in " ".join(row_vals) and not carimbo_att:
+                m_dt = re.search(r"\d{2}/\d{2}/\d{4}\s+\d{2}:\d{2}(?::\d{2})?", " ".join(row_raw))
                 if m_dt:
                     carimbo_att = m_dt.group(0).strip()
             if any(c == chave_norm or c.endswith(" " + chave_norm) for c in row_vals):
                 header_idx = i
                 break
-
         if header_idx == -1:
             return pd.DataFrame(), carimbo_att
 
-        raw_cols = [norm_txt(x) for x in df_raw.iloc[header_idx].fillna("").tolist()]
-        cols = [_limpar_coluna_gviz(c, conhecidos) for c in raw_cols]
+        cols = [_limpar_coluna_gviz(norm_txt(x), conhecidos) for x in df_raw.iloc[header_idx].fillna("").tolist()]
         dados = df_raw.iloc[header_idx + 1:].copy()
         dados.columns = cols
         dados = dados.loc[:, [c not in ["", "NAN"] for c in dados.columns]].dropna(how="all").reset_index(drop=True)
@@ -199,11 +228,9 @@ def _carregar_csv_publico_flexivel(worksheet_name: str, coluna_chave: str = "DES
 
 @st.cache_data(ttl=60)
 def carregar_dados_nuvem(worksheet_name: str, cabecalho=0):
-    sheet_encoded = urllib.parse.quote(worksheet_name)
-    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={sheet_encoded}&headers=1"
+    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={urllib.parse.quote(worksheet_name)}&headers=1"
     try:
-        df = pd.read_csv(url, header=cabecalho, on_bad_lines="skip")
-        df = df.dropna(how="all", axis=1).dropna(how="all", axis=0)
+        df = pd.read_csv(url, header=cabecalho, on_bad_lines="skip").dropna(how="all", axis=1).dropna(how="all", axis=0)
         if not df.empty:
             cols_up = " ".join(norm_txt(c) for c in df.columns)
             if "PREV_CARR" in cols_up and "VOL_HOJE" in cols_up and norm_txt(worksheet_name) not in ["EXPEDICAO_PRODUCAO"]:
@@ -215,241 +242,192 @@ def carregar_dados_nuvem(worksheet_name: str, cabecalho=0):
 
 @st.cache_data(ttl=45)
 def carregar_tabela_cega(worksheet_name: str, coluna_chave: str = "DESTINO"):
-    import os
-
-    try:
-        cliente = None
-        if hasattr(st, "secrets") and "gcp_service_account" in st.secrets:
-            cliente = gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
-        elif os.path.exists("credentials.json"):
-            cliente = gspread.service_account(filename="credentials.json")
-
-        if cliente is not None:
+    cliente = _obter_cliente_gspread()
+    if cliente is not None:
+        try:
             planilha = cliente.open_by_key(SHEET_ID)
             alvo_norm = norm_txt(worksheet_name)
-            aba = None
             todas_abas = planilha.worksheets()
-            for ws in todas_abas:
-                if norm_txt(ws.title) == alvo_norm:
-                    aba = ws
-                    break
+            aba = next((ws for ws in todas_abas if norm_txt(ws.title) == alvo_norm), None)
             if aba is None:
-                termo_busca = alvo_norm.split("_")[0]
-                for ws in todas_abas:
-                    if termo_busca and termo_busca in norm_txt(ws.title):
-                        aba = ws
-                        break
+                termo = alvo_norm.split("_")[0]
+                aba = next((ws for ws in todas_abas if termo and termo in norm_txt(ws.title)), None)
             if aba is not None:
                 linhas = aba.get_all_values()
                 if linhas:
-                    carimbo_att = None
-                    if len(linhas[0]) >= 2 and "ATUALIZADO" in norm_txt(linhas[0][0]):
-                        carimbo_att = str(linhas[0][1]).strip()
-
-                    header_idx = -1
+                    carimbo_att = str(linhas[0][1]).strip() if len(linhas[0]) >= 2 and "ATUALIZADO" in norm_txt(linhas[0][0]) else None
                     chave_norm = norm_txt(coluna_chave)
-                    for i, row in enumerate(linhas[:10]):
-                        if chave_norm in [norm_txt(x) for x in row]:
-                            header_idx = i
-                            break
-
+                    header_idx = next((i for i, row in enumerate(linhas[:10]) if chave_norm in [norm_txt(x) for x in row]), -1)
                     if header_idx != -1:
                         cabecalho = [norm_txt(c) for c in linhas[header_idx]]
                         dados = []
                         for row in linhas[header_idx + 1:]:
                             if not any(str(c).strip() for c in row):
                                 continue
-                            if len(row) < len(cabecalho):
-                                row = row + [""] * (len(cabecalho) - len(row))
-                            elif len(row) > len(cabecalho):
-                                row = row[:len(cabecalho)]
+                            row = (row + [""] * len(cabecalho))[:len(cabecalho)]
                             dados.append(row)
                         df = pd.DataFrame(dados, columns=cabecalho)
                         df = df.loc[:, df.columns != ""].reset_index(drop=True)
                         if not carimbo_att and not df.empty:
                             for col_dt in ["ULTIMA_ATUALIZACAO", "ATUALIZADO_EM", "DATA_HORA"]:
-                                if col_dt in df.columns:
-                                    v_dt = str(df.iloc[0][col_dt]).strip()
-                                    if v_dt:
-                                        carimbo_att = v_dt
-                                        break
+                                if col_dt in df.columns and str(df.iloc[0][col_dt]).strip():
+                                    carimbo_att = str(df.iloc[0][col_dt]).strip()
+                                    break
                         if not df.empty:
                             return df, carimbo_att
-    except Exception:
-        pass
-
+        except Exception:
+            pass
     return _carregar_csv_publico_flexivel(worksheet_name, coluna_chave)
 
 
 @st.cache_data(ttl=45)
 def carregar_posicoes_ewm():
     meta_ewm = {"atualizado_em": "", "estoque_total_oficial": 0.0, "mb5b_ton": 0.0, "gr_zone_ton": 0.0}
-    colunas_padrao = ["GRUPO", "POSICAO_SAP", "NOME_EXIBICAO", "STATUS", "MATERIAL_CLASSE", "TONELADAS"]
-
-    def _extrair_linhas_ewm(linhas_raw):
-        if not linhas_raw:
-            return pd.DataFrame(), meta_ewm
-        header_idx = -1
-        for i, row in enumerate(linhas_raw[:10]):
-            vals = [str(c).strip() for c in row]
-            norms = [norm_txt(c) for c in vals]
-            if "ATUALIZADO_EM" in norms or "GR_ZONE_TON" in norms or "ESTOQUE_TOTAL_OFICIAL" in norms:
-                for j in range(0, len(norms) - 1, 2):
-                    k_m, v_m = norms[j], vals[j + 1]
-                    if k_m == "ATUALIZADO_EM" and v_m:
-                        meta_ewm["atualizado_em"] = v_m
-                    elif k_m == "ESTOQUE_TOTAL_OFICIAL":
-                        meta_ewm["estoque_total_oficial"] = parse_num_ptbr(v_m)
-                    elif k_m == "MB5B_TON":
-                        meta_ewm["mb5b_ton"] = parse_num_ptbr(v_m)
-                    elif k_m == "GR_ZONE_TON":
-                        meta_ewm["gr_zone_ton"] = parse_num_ptbr(v_m)
-            if "GRUPO" in norms and ("POSICAO_SAP" in norms or "NOME_EXIBICAO" in norms):
-                header_idx = i
-                break
-        if header_idx == -1:
-            return pd.DataFrame(), meta_ewm
-        regs = []
-        for row in linhas_raw[header_idx + 1:]:
-            vals = [str(c).strip() if pd.notna(c) else "" for c in row]
-            if not any(vals):
-                continue
-            vals = (vals + [""] * 6)[:6]
-            if not vals[1] and not vals[2]:
-                continue
+    colunas = ["GRUPO", "POSICAO_SAP", "NOME_EXIBICAO", "STATUS", "MATERIAL_CLASSE", "TONELADAS"]
+    linhas_raw = _ler_aba_bruta("Posicoes_Estoque_EWM")
+    if not linhas_raw:
+        return pd.DataFrame(), meta_ewm
+    header_idx = -1
+    for i, row in enumerate(linhas_raw[:10]):
+        vals = [str(c).strip() for c in row]
+        norms = [norm_txt(c) for c in vals]
+        if "ATUALIZADO_EM" in norms or "GR_ZONE_TON" in norms or "ESTOQUE_TOTAL_OFICIAL" in norms:
+            for j in range(0, len(norms) - 1, 2):
+                k_m, v_m = norms[j], vals[j + 1]
+                if k_m == "ATUALIZADO_EM" and v_m: meta_ewm["atualizado_em"] = v_m
+                elif k_m == "ESTOQUE_TOTAL_OFICIAL": meta_ewm["estoque_total_oficial"] = parse_num_ptbr(v_m)
+                elif k_m == "MB5B_TON": meta_ewm["mb5b_ton"] = parse_num_ptbr(v_m)
+                elif k_m == "GR_ZONE_TON": meta_ewm["gr_zone_ton"] = parse_num_ptbr(v_m)
+        if "GRUPO" in norms and ("POSICAO_SAP" in norms or "NOME_EXIBICAO" in norms):
+            header_idx = i
+            break
+    if header_idx == -1:
+        return pd.DataFrame(), meta_ewm
+    regs = []
+    for row in linhas_raw[header_idx + 1:]:
+        vals = [str(c).strip() if pd.notna(c) else "" for c in row]
+        if not any(vals):
+            continue
+        vals = (vals + [""] * 6)[:6]
+        if vals[1] or vals[2]:
             regs.append(vals)
-        return pd.DataFrame(regs, columns=colunas_padrao), meta_ewm
-
-    try:
-        cliente = None
-        if hasattr(st, "secrets") and "gcp_service_account" in st.secrets:
-            cliente = gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
-        elif os.path.exists("credentials.json"):
-            cliente = gspread.service_account(filename="credentials.json")
-        if cliente is not None:
-            planilha = cliente.open_by_key(SHEET_ID)
-            for ws in planilha.worksheets():
-                if norm_txt(ws.title) == "POSICOES_ESTOQUE_EWM":
-                    df_g, meta_g = _extrair_linhas_ewm(ws.get_all_values())
-                    if not df_g.empty:
-                        return df_g, meta_g
-                    break
-    except Exception:
-        pass
-
-    try:
-        url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={urllib.parse.quote('Posicoes_Estoque_EWM')}"
-        df_raw = pd.read_csv(url, header=None, dtype=str, on_bad_lines="skip").dropna(how="all")
-        if not df_raw.empty:
-            primeira = " ".join(norm_txt(x) for x in df_raw.iloc[0].dropna().tolist())
-            if not ("PREV_CARR" in primeira and "VOL_HOJE" in primeira):
-                return _extrair_linhas_ewm(df_raw.fillna("").values.tolist())
-    except Exception:
-        pass
-    return pd.DataFrame(), meta_ewm
+    return pd.DataFrame(regs, columns=colunas), meta_ewm
 
 
 @st.cache_data(ttl=60)
 def carregar_parametros_ano():
     params_out, data_ref_out = {}, ""
-
-    def _parse_linhas_param(linhas_raw):
-        nonlocal data_ref_out
-        for row in linhas_raw:
-            vals = [str(c).strip() if pd.notna(c) else "" for c in row]
-            if len(vals) < 3:
-                continue
-            k = norm_txt(vals[0])
-            if not k or k in ["NAN", "NONE", "PARAMETRO", "CHAVE", "DESCRICAO"]:
-                continue
-            params_out[k] = parse_num_ptbr(vals[2])
-            dp = vals[1].strip()
-            if dp and dp not in ["-", "--", "nan", "None", "DATA"] and not data_ref_out:
-                data_ref_out = dp
-
-    try:
-        cliente = None
-        if hasattr(st, "secrets") and "gcp_service_account" in st.secrets:
-            cliente = gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
-        elif os.path.exists("credentials.json"):
-            cliente = gspread.service_account(filename="credentials.json")
-        if cliente is not None:
-            planilha = cliente.open_by_key(SHEET_ID)
-            for ws in planilha.worksheets():
-                if norm_txt(ws.title) == "PARAMETROS_ANO":
-                    _parse_linhas_param(ws.get_all_values())
-                    if params_out:
-                        return params_out, data_ref_out
-                    break
-    except Exception:
-        pass
-
-    try:
-        url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={urllib.parse.quote('Parametros_Ano')}"
-        df_raw = pd.read_csv(url, header=None, dtype=str, on_bad_lines="skip").dropna(how="all")
-        if not df_raw.empty:
-            primeira = " ".join(norm_txt(x) for x in df_raw.iloc[0].dropna().tolist())
-            if not ("PREV_CARR" in primeira and "VOL_HOJE" in primeira):
-                _parse_linhas_param(df_raw.fillna("").values.tolist())
-    except Exception:
-        pass
+    for row in _ler_aba_bruta("Parametros_Ano"):
+        vals = [str(c).strip() if pd.notna(c) else "" for c in row]
+        if len(vals) < 3:
+            continue
+        k = norm_txt(vals[0])
+        if not k or k in ["NAN", "NONE", "PARAMETRO", "CHAVE", "DESCRICAO"]:
+            continue
+        params_out[k] = parse_num_ptbr(vals[2])
+        dp = vals[1].strip()
+        if dp and dp not in ["-", "--", "nan", "None", "DATA"] and not data_ref_out:
+            data_ref_out = dp
     return params_out, data_ref_out
 
 
 @st.cache_data(ttl=60)
 def carregar_fechamento_mes():
-    def _parse_meses(linhas_raw):
-        itens = []
-        for row in linhas_raw:
-            vals = [str(c).strip() if pd.notna(c) else "" for c in row]
-            if len(vals) < 3:
-                continue
-            mes_s = vals[0].strip()
-            mes_u = norm_txt(mes_s)
-            if not mes_s or mes_u in ["MES", "TOTAL", "NAN", "NONE"] or "TOTAL" in mes_u:
-                continue
-            m_dt = re.match(r"^(\d{1,2})/(\d{2,4})$", mes_s)
-            if not m_dt:
-                continue
-            mm = int(m_dt.group(1))
-            yy = int(m_dt.group(2))
-            if yy < 100:
-                yy += 2000
-            if not (1 <= mm <= 12):
-                continue
-            prod_m = forcar_par(parse_num_ptbr(vals[1]))
-            exp_m = forcar_par(parse_num_ptbr(vals[2]))
-            dif_m = exp_m - prod_m
-            itens.append({"mes_raw": f"{mm:02d}/{yy}", "mm": mm, "yy": yy, "prod": prod_m, "exp": exp_m, "dif": dif_m})
-        return itens
+    itens = []
+    for row in _ler_aba_bruta("Fechamento_Mes"):
+        vals = [str(c).strip() if pd.notna(c) else "" for c in row]
+        if len(vals) < 3:
+            continue
+        mes_s = vals[0].strip()
+        mes_u = norm_txt(mes_s)
+        if not mes_s or mes_u in ["MES", "TOTAL", "NAN", "NONE"] or "TOTAL" in mes_u:
+            continue
+        m_dt = re.match(r"^(\d{1,2})/(\d{2,4})$", mes_s)
+        if not m_dt:
+            continue
+        mm, yy = int(m_dt.group(1)), int(m_dt.group(2))
+        if yy < 100: yy += 2000
+        if not (1 <= mm <= 12):
+            continue
+        prod_m = forcar_par(parse_num_ptbr(vals[1]))
+        exp_m = forcar_par(parse_num_ptbr(vals[2]))
+        itens.append({"mes_raw": f"{mm:02d}/{yy}", "mm": mm, "yy": yy, "prod": prod_m, "exp": exp_m, "dif": exp_m - prod_m})
+    return itens
 
-    try:
-        cliente = None
-        if hasattr(st, "secrets") and "gcp_service_account" in st.secrets:
-            cliente = gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
-        elif os.path.exists("credentials.json"):
-            cliente = gspread.service_account(filename="credentials.json")
-        if cliente is not None:
-            planilha = cliente.open_by_key(SHEET_ID)
-            for ws in planilha.worksheets():
-                if norm_txt(ws.title) == "FECHAMENTO_MES":
-                    res = _parse_meses(ws.get_all_values())
-                    if res:
-                        return res
-                    break
-    except Exception:
-        pass
 
-    try:
-        url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={urllib.parse.quote('Fechamento_Mes')}"
-        df_raw = pd.read_csv(url, header=None, dtype=str, on_bad_lines="skip").dropna(how="all")
-        if not df_raw.empty:
-            primeira = " ".join(norm_txt(x) for x in df_raw.iloc[0].dropna().tolist())
-            if not ("PREV_CARR" in primeira and "VOL_HOJE" in primeira):
-                return _parse_meses(df_raw.fillna("").values.tolist())
-    except Exception:
-        pass
-    return []
+@st.cache_data(ttl=60)
+def carregar_consolidado_turnos():
+    linhas_raw = _ler_aba_bruta("Consolidado_Turnos")
+    if len(linhas_raw) < 2:
+        return []
+    header = [norm_txt(c) for c in linhas_raw[0]]
+    idx_map = {c: i for i, c in enumerate(header)}
+
+    def _c(vals, *nomes, default=""):
+        for n in nomes:
+            i = idx_map.get(norm_txt(n), -1)
+            if 0 <= i < len(vals) and vals[i] != "":
+                return vals[i]
+        return default
+
+    out = []
+    for row in linhas_raw[1:]:
+        vals = [str(c).strip() if pd.notna(c) else "" for c in row]
+        if len(vals) < 6:
+            continue
+        dt_s = _c(vals, "DATA", default=vals[0])
+        mes_ref = _c(vals, "MES_REF", default=vals[1])
+        letra = norm_txt(_c(vals, "TURNO_LETRA", "TURNO", default=vals[2]))
+        if not dt_s or norm_txt(dt_s) in ["DATA", "TOTAL", "NAN"] or not letra:
+            continue
+        janela = _c(vals, "JANELA", default=vals[3])
+        meta_t = forcar_par(parse_num_ptbr(_c(vals, "META_TURNO_T", default=vals[4])))
+        real_t = forcar_par(parse_num_ptbr(_c(vals, "REALIZADO_TURNO_T", default=vals[5])))
+        ader_raw = parse_num_ptbr(_c(vals, "ADERENCIA_PCT", default="0"))
+        ader_pct = ader_raw if ader_raw > 0 else ((real_t / meta_t * 100.0) if meta_t > 0 else 0.0)
+        carretas = int(round(parse_num_ptbr(_c(vals, "TOTAL_CARRETAS", default="0"))))
+        causa = _c(vals, "CAUSA_RAIZ_PRINCIPAL", "STATUS_TORRE", default="--")
+        out.append({
+            "data": dt_s, "mes_ref": mes_ref, "letra": letra, "janela": janela,
+            "meta": meta_t, "real": real_t, "aderencia": ader_pct,
+            "carretas": carretas, "causa": causa,
+        })
+    return out
+
+
+@st.cache_data(ttl=60)
+def carregar_consolidado_glp():
+    linhas_raw = _ler_aba_bruta("Consolidado_GLP")
+    meses_glp, maqs_glp = [], []
+    if len(linhas_raw) < 2:
+        return meses_glp, maqs_glp
+    for row in linhas_raw[1:]:
+        vals = [str(c).strip() if pd.notna(c) else "" for c in row]
+        vals = (vals + [""] * 13)[:13]
+        m_ref = vals[0].strip()
+        if m_ref and re.match(r"^\d{1,2}/\d{2,4}$", m_ref):
+            st_m = vals[6].strip()
+            meses_glp.append({
+                "mes": m_ref,
+                "litros": parse_num_ptbr(vals[1]),
+                "kg": parse_num_ptbr(vals[2]),
+                "t00": parse_num_ptbr(vals[3]),
+                "t08": parse_num_ptbr(vals[4]),
+                "t16": parse_num_ptbr(vals[5]),
+                "status": st_m,
+                "is_atual": "ATUAL" in norm_txt(st_m),
+            })
+        eq_tag = vals[8].strip().upper()
+        if eq_tag and eq_tag not in ["EQUIPAMENTO", "NAN", "NONE", "TOTAL"] and "EMP-012" not in eq_tag:
+            maqs_glp.append({
+                "tag": eq_tag,
+                "abast": int(round(parse_num_ptbr(vals[9]))),
+                "litros": parse_num_ptbr(vals[10]),
+                "kg": parse_num_ptbr(vals[11]),
+                "media": parse_num_ptbr(vals[12]),
+            })
+    maqs_glp.sort(key=lambda x: (-x["kg"], x["tag"]))
+    return meses_glp, maqs_glp
 
 
 @st.cache_data(ttl=45)
@@ -491,10 +469,8 @@ def descobrir_letras_turnos(data_alvo):
     dias_passados = (data_alvo - data_referencia).days
     turnos = {"08_16": "C", "16_00": "B", "madrugada": "D"}
     for letra, dia in [("C", (0 + dias_passados) % 6), ("B", (2 + dias_passados) % 6), ("A", (4 + dias_passados) % 6)]:
-        if dia in [0, 1]:
-            turnos["08_16"] = letra
-        elif dia in [2, 3]:
-            turnos["16_00"] = letra
+        if dia in [0, 1]: turnos["08_16"] = letra
+        elif dia in [2, 3]: turnos["16_00"] = letra
     return turnos
 
 
@@ -577,20 +553,12 @@ dados_segregados = parse_robusto(cache_dict.get("dados_segregados", "{}"))
 # ==============================================================================
 mapa_turnos_hoje = descobrir_letras_turnos(hoje_date)
 if agora_br.hour < 8:
-    turno_op_letra = mapa_turnos_hoje["madrugada"]
-    turno_op_janela = "00h - 08h"
-    turno_op_periodo = "00:00 ÀS 08:00"
+    turno_op_letra, turno_op_janela, turno_op_periodo = mapa_turnos_hoje["madrugada"], "00h - 08h", "00:00 ÀS 08:00"
     turno_op_folga = hoje_date.weekday() in [6, 0]
 elif agora_br.hour < 16:
-    turno_op_letra = mapa_turnos_hoje["08_16"]
-    turno_op_janela = "08h - 16h"
-    turno_op_periodo = "08:00 ÀS 16:00"
-    turno_op_folga = False
+    turno_op_letra, turno_op_janela, turno_op_periodo, turno_op_folga = mapa_turnos_hoje["08_16"], "08h - 16h", "08:00 ÀS 16:00", False
 else:
-    turno_op_letra = mapa_turnos_hoje["16_00"]
-    turno_op_janela = "16h - 00h"
-    turno_op_periodo = "16:00 ÀS 00:00"
-    turno_op_folga = False
+    turno_op_letra, turno_op_janela, turno_op_periodo, turno_op_folga = mapa_turnos_hoje["16_00"], "16h - 00h", "16:00 ÀS 00:00", False
 
 # ==============================================================================
 # ⚙️ DASHBOARD & PREVISÕES
@@ -635,18 +603,6 @@ conn_cor = "#00D672" if conn_ok else "#E74C3C"
 conn_data_full = dt_att.strftime("%d/%m/%Y - %H:%M")
 st_painel_txt = "PAINEL ONLINE" if conn_ok else "ATUALIZAÇÃO PENDENTE"
 
-# ==============================================================================
-# ⚙️ PÁTIO DA FÁBRICA (COM FALLBACK CASE-INSENSITIVE PARA DESTINOS E TR)
-# ==============================================================================
-mapa_status_colunas = [
-    ("Prog/Chegando", "PR", "PR_VEIC", "PR_TON", "#38a9ff", "🚙"),
-    ("Checklist", "00", "00_VEIC", "00_TON", "#FFD600", "📋"),
-    ("Apoio", "01", "01_VEIC", "01_TON", "#E67E22", "🚛"),
-    ("Fila de Carregamento", "FC", "FC_VEIC", "FC_TON", "#00D672", "✅"),
-    ("Termo SAP", "TR", "TR_VEIC", "TR_TON", "#95A5A6", "📄"),
-]
-dados_patio, destinos_por_status = {}, {}
-
 
 def _get_col_ci(row_obj, *nomes_alvo, default=0):
     alvos = [norm_txt(n) for n in nomes_alvo]
@@ -660,6 +616,18 @@ def _get_col_ci(row_obj, *nomes_alvo, default=0):
     return default
 
 
+# ==============================================================================
+# ⚙️ PÁTIO DA FÁBRICA + COBERTURA DE CARRETAS POR DESTINO
+# ==============================================================================
+mapa_status_colunas = [
+    ("Prog/Chegando", "PR", "PR_VEIC", "PR_TON", "#38a9ff", "🚙"),
+    ("Checklist", "00", "00_VEIC", "00_TON", "#FFD600", "📋"),
+    ("Apoio", "01", "01_VEIC", "01_TON", "#E67E22", "🚛"),
+    ("Fila de Carregamento", "FC", "FC_VEIC", "FC_TON", "#00D672", "✅"),
+    ("Termo SAP", "TR", "TR_VEIC", "TR_TON", "#95A5A6", "📄"),
+]
+dados_patio, destinos_por_status, patio_por_dest = {}, {}, {}
+
 if not df_patio_dest.empty:
     df_patio_dest.columns = [norm_txt(c) for c in df_patio_dest.columns]
 if not df_status_tr.empty:
@@ -667,6 +635,30 @@ if not df_status_tr.empty:
 
 tem_col_destino_patio = any(c == "DESTINO" or c.endswith(" DESTINO") for c in (df_patio_dest.columns if not df_patio_dest.empty else []))
 tem_col_placa_tr = any(c == "PLACA" or c.endswith(" PLACA") for c in (df_status_tr.columns if not df_status_tr.empty else []))
+
+
+def _chave_destino_norm(d_nome: str) -> str:
+    dn = norm_txt(d_nome)
+    if "MI" in dn or "LATAM" in dn:
+        return "MI_LATAM"
+    m_cod = re.match(r"^(\d{3,5})", dn)
+    return m_cod.group(1) if m_cod else dn
+
+
+if not df_patio_dest.empty and tem_col_destino_patio:
+    for _, row in df_patio_dest.iterrows():
+        d_nome = str(_get_col_ci(row, "DESTINO", default="")).strip()
+        if not d_nome or "TOTAL" in d_nome.upper() or d_nome.upper() in ["NAN", "NONE", "DESTINO"]:
+            continue
+        t_pr = forcar_par(safe_to_numeric(_get_col_ci(row, "PR_TON", default=0)))
+        t_00 = forcar_par(safe_to_numeric(_get_col_ci(row, "00_TON", default=0)))
+        t_01 = forcar_par(safe_to_numeric(_get_col_ci(row, "01_TON", default=0)))
+        t_fc = forcar_par(safe_to_numeric(_get_col_ci(row, "FC_TON", default=0)))
+        v_pr = int(safe_to_numeric(_get_col_ci(row, "PR_VEIC", default=0)))
+        v_disp = int(safe_to_numeric(_get_col_ci(row, "00_VEIC", default=0)) + safe_to_numeric(_get_col_ci(row, "01_VEIC", default=0)) + safe_to_numeric(_get_col_ci(row, "FC_VEIC", default=0)))
+        patio_por_dest[_chave_destino_norm(d_nome)] = {
+            "nome": d_nome, "disp_ton": forcar_par(t_00 + t_01 + t_fc), "pr_ton": t_pr, "disp_veic": v_disp, "pr_veic": v_pr
+        }
 
 for tit, chv, col_v, col_t, cor, ico in mapa_status_colunas:
     dest_list = []
@@ -689,8 +681,7 @@ for tit, chv, col_v, col_t, cor, ico in mapa_status_colunas:
             if not d_tr or d_tr.upper() in ["N/I", "NAN", ""]:
                 d_tr = "EM ANÁLISE / N/I"
             t_tr = safe_to_numeric(_get_col_ci(r_tr, "TONELADAS", "PESO", default=45.0))
-            if t_tr <= 0:
-                t_tr = 45.0
+            if t_tr <= 0: t_tr = 45.0
             agr_tr.setdefault(d_tr, {"veic": 0, "ton": 0.0})
             agr_tr[d_tr]["veic"] += 1
             agr_tr[d_tr]["ton"] += t_tr
@@ -699,11 +690,9 @@ for tit, chv, col_v, col_t, cor, ico in mapa_status_colunas:
 
     dest_list.sort(key=lambda x: x["veic"], reverse=True)
     if dest_list:
-        v_qtd = sum(x["veic"] for x in dest_list)
-        v_ton = forcar_par(sum(x["ton"] for x in dest_list))
+        v_qtd, v_ton = sum(x["veic"] for x in dest_list), forcar_par(sum(x["ton"] for x in dest_list))
     else:
-        v_qtd = int(safe_to_numeric(pegar_val(col_v, 0)))
-        v_ton = forcar_par(safe_to_numeric(pegar_val(col_t, 0)))
+        v_qtd, v_ton = int(safe_to_numeric(pegar_val(col_v, 0))), forcar_par(safe_to_numeric(pegar_val(col_t, 0)))
     dados_patio[chv] = {"veiculos": v_qtd, "peso": v_ton}
     destinos_por_status[chv] = dest_list
 
@@ -711,15 +700,22 @@ total_veiculos_fisicos = sum(dados_patio[k]["veiculos"] for k in ["00", "01", "F
 vol_patio_disponivel = forcar_par(sum(dados_patio[k]["peso"] for k in ["00", "01", "FC"]))
 
 # ==============================================================================
-# ⚙️ PRODUÇÃO, VIRADA E STATUS DAS LINHAS (ABA Mobile_Linhas)
+# ⚙️ PRODUÇÃO, VIRADA E STATUS DAS LINHAS (ABA Mobile_Linhas + Status_Virada_Turnos)
 # ==============================================================================
 viradas_info = {}
 if not df_status_virada.empty:
+    df_status_virada.columns = [norm_txt(c) for c in df_status_virada.columns]
     for _, r in df_status_virada.iterrows():
-        linha = str(r.get("LINHA", "")).strip().upper()
+        linha = str(_get_col_ci(r, "LINHA", default="")).strip().upper()
+        if not linha:
+            continue
         viradas_info[linha] = {
-            "prox_mat": str(r.get("PROXIMO_MATERIAL", "--")),
-            "prev_virada": str(r.get("PREVISAO_VIRADA", "--")),
+            "mat_ativo": str(_get_col_ci(r, "MATERIAL_ATIVO", default="--")).strip(),
+            "meta_lote": forcar_par(safe_to_numeric(_get_col_ci(r, "META_LOTE_T", default=0))),
+            "prod_real": forcar_par(safe_to_numeric(_get_col_ci(r, "PRODUZIDO_REAL_T", default=0))),
+            "saldo_rest": forcar_par(safe_to_numeric(_get_col_ci(r, "SALDO_RESTANTE_T", default=0))),
+            "prox_mat": str(_get_col_ci(r, "PROXIMO_MATERIAL", default="--")).strip(),
+            "prev_virada": str(_get_col_ci(r, "PREVISAO_VIRADA", default="--")).strip(),
         }
 
 qualidade_json = parse_robusto(cache_dict.get("qualidade", "{}"))
@@ -751,7 +747,7 @@ def _classificar_status_linha(st_raw: str, ton_fallback: float = 0.0):
     if any(k in st_u for k in ["PARAD", "OFF", "INATIV", "DESLIG", "INTERROMP"]):
         return "PARADA", "#E74C3C", "rgba(231, 76, 60, 0.16)"
     if any(k in st_u for k in ["MANUT", "ATENCAO", "RESTR", "LENT"]):
-        return "MANUTENÇÃO", "#FF9F1C", "rgba(255, 159, 28, 0.16)"
+        return "ATENÇÃO", "#FFD600", "rgba(255, 214, 0, 0.16)"
     if any(k in st_u for k in ["OPER", "PROD", "ATIV", "ON", "NORMAL"]):
         return "PRODUZINDO", "#00D672", "rgba(0, 214, 114, 0.16)"
     if ton_fallback > 0:
@@ -763,40 +759,24 @@ status_linhas = {}
 for letra_l, maq_l, chave_q in [("A", "MS1", "l1"), ("B", "MS1", "l2"), ("C", "MS2", "l1"), ("D", "MS2", "l2")]:
     ton_q = dados_maquinas.get(maq_l, {}).get(chave_q, 0)
     lbl_st, cor_st, bg_st = _classificar_status_linha("", ton_q)
-    status_linhas[letra_l] = {
-        "letra": letra_l,
-        "nome": f"Linha {letra_l}",
-        "maquina": maq_l,
-        "status": lbl_st,
-        "cor": cor_st,
-        "bg": bg_st,
-        "ton": ton_q,
-    }
+    status_linhas[letra_l] = {"letra": letra_l, "nome": f"Linha {letra_l}", "maquina": maq_l, "status": lbl_st, "cor": cor_st, "bg": bg_st, "ton": ton_q}
 
 if not df_linhas.empty:
     df_linhas.columns = [norm_txt(c) for c in df_linhas.columns]
     for _, rl in df_linhas.iterrows():
         lin_raw = norm_txt(_get_col_ci(rl, "LINHA", default=""))
         m_letra = re.search(r"(?:LINHA[\s_\-]*)?([ABCD])\b", lin_raw)
-        if not m_letra and lin_raw in ["A", "B", "C", "D"]:
-            letra_id = lin_raw
-        elif m_letra:
-            letra_id = m_letra.group(1)
-        else:
+        letra_id = lin_raw if (not m_letra and lin_raw in ["A", "B", "C", "D"]) else (m_letra.group(1) if m_letra else None)
+        if not letra_id:
             continue
         st_lin_raw = str(_get_col_ci(rl, "STATUS_LINHA", "STATUS", default="")).strip()
         prod_lin_t = forcar_par(safe_to_numeric(_get_col_ci(rl, "PRODUCAO_T", "PRODUCAO", default=0)))
         ton_efetivo = status_linhas[letra_id]["ton"] if status_linhas[letra_id]["ton"] > 0 else prod_lin_t
         lbl_st, cor_st, bg_st = _classificar_status_linha(st_lin_raw, ton_efetivo)
-        status_linhas[letra_id].update({
-            "status": lbl_st,
-            "cor": cor_st,
-            "bg": bg_st,
-            "ton": ton_efetivo,
-        })
+        status_linhas[letra_id].update({"status": lbl_st, "cor": cor_st, "bg": bg_st, "ton": ton_efetivo})
 
 # ==============================================================================
-# ⚙️ EXPEDIÇÃO (BALANÇO + TURNOS + SÉRIE DO GRÁFICO)
+# ⚙️ EXPEDIÇÃO (BALANÇO + TURNOS + SÉRIE DO GRÁFICO + COBERTURA DE CARRETAS)
 # ==============================================================================
 balanco_destinos = []
 total_exp_meta = total_exp_real = 0.0
@@ -821,6 +801,39 @@ if total_exp_meta == 0 and balanco_destinos:
     total_exp_meta = forcar_par(sum(x["meta"] for x in balanco_destinos))
     total_exp_real = forcar_par(sum(x["realizado"] for x in balanco_destinos))
 total_exp_falta = forcar_par(max(0.0, total_exp_meta - total_exp_real))
+
+
+def ordena_dest(d):
+    n = str(d["destino"]).upper()
+    if "MI" in n or "LATAM" in n: return 999999
+    try: return int(re.search(r'\d+', n).group())
+    except Exception: return 0
+
+
+# Cruzamento Cobertura de Carretas vs Plano (Balanco_Expedicao_Destino × Patio_Destino_Status)
+cobertura_destinos = []
+for b in sorted(balanco_destinos, key=lambda x: (-x["meta"], ordena_dest(x))):
+    ch_d = _chave_destino_norm(b["destino"])
+    p_info = patio_por_dest.get(ch_d, {"disp_ton": 0, "pr_ton": 0, "disp_veic": 0, "pr_veic": 0})
+    if b["meta"] <= 0 and p_info["disp_ton"] <= 0 and p_info["pr_ton"] <= 0:
+        continue
+    n_up = b["destino"].upper()
+    nome_curto = "MI / LATAM" if ("MI" in n_up or "LATAM" in n_up) else (
+        f"{n_up.split('-')[0].strip()} - {n_up.split('-')[1].strip()}" if len(n_up.split("-")) >= 2 else n_up
+    )
+    total_cob = p_info["disp_ton"] + p_info["pr_ton"]
+    deficit = max(0, int(b["meta"] - total_cob))
+    cobertura_destinos.append({
+        "nome": nome_curto,
+        "plano": int(b["meta"]),
+        "realizado": int(b["realizado"]),
+        "disp": int(p_info["disp_ton"]),
+        "prog": int(p_info["pr_ton"]),
+        "disp_veic": int(p_info["disp_veic"]),
+        "prog_veic": int(p_info["pr_veic"]),
+        "deficit": deficit,
+        "coberto": total_cob >= b["meta"],
+    })
 
 lins_exp = carregar_csv_expedicao()
 
@@ -875,7 +888,7 @@ def serie_expedicao(dt_a):
     for dtr, v in pts:
         cum += (v - prev) if v >= prev else v
         prev = v
-        out.append(((dtr - h00).total_seconds() / 3600.0, cum))
+        out.append((round((dtr - h00).total_seconds() / 3600.0, 4), int(forcar_par(cum))))
     return out
 
 
@@ -884,7 +897,7 @@ pct_prog = min(100.0, max(0.0, (vol_hoje / prev_carr * 100.0))) if prev_carr > 0
 pct_prod = min(100.0, max(0.0, (prod_hoje_calc / prev_prod * 100.0))) if prev_prod > 0 else 0.0
 
 # ==============================================================================
-# ⚙️ ESTOQUE FÍSICO NO ARMAZÉM
+# ⚙️ ESTOQUE FÍSICO NO ARMAZÉM + POSIÇÕES EWM
 # ==============================================================================
 CAPACIDADE_MAX_ARMAZEM = 25000.0
 CORES_CLASSE = {"EQ": "#00FF7F", "SQ": "#FFD600", "BQ": "#FF8C00", "OS": "#FF2E2E"}
@@ -918,7 +931,6 @@ tot_calc = soma_seg if soma_seg > 0 else (estoque_total if estoque_total > 0 els
 pct_on, pct_off = tot_on / tot_calc * 100.0, tot_off / tot_calc * 100.0
 itens_estoque.sort(key=lambda x: (-x["ton"], x["material"]))
 
-# Mapeamento de Posições EWM (Posicoes_Estoque_EWM)
 ewm_posicoes = {}
 if not df_posicoes_ewm.empty:
     for _, rewm in df_posicoes_ewm.iterrows():
@@ -930,21 +942,12 @@ if not df_posicoes_ewm.empty:
         if mat_e.upper() in ["", "NAN", "NONE", "-"]:
             mat_e = "--"
         ton_e = forcar_par(parse_num_ptbr(rewm.get("TONELADAS", 0)))
-        reg_ewm = {
-            "grupo": grp_e,
-            "sap": sap_e,
-            "nome": nome_e,
-            "status": st_e,
-            "material": mat_e,
-            "ton": ton_e,
-        }
+        reg_ewm = {"grupo": grp_e, "sap": sap_e, "nome": nome_e, "status": st_e, "material": mat_e, "ton": ton_e}
         ch_nome = norm_txt(nome_e)
-        ch_curto = ch_nome.split("/")[0].strip()
-        ch_sap = norm_txt(sap_e)
         ewm_posicoes[ch_nome] = reg_ewm
-        ewm_posicoes[ch_curto] = reg_ewm
-        if ch_sap:
-            ewm_posicoes[ch_sap] = reg_ewm
+        ewm_posicoes[ch_nome.split("/")[0].strip()] = reg_ewm
+        if sap_e:
+            ewm_posicoes[norm_txt(sap_e)] = reg_ewm
 
 gr_zone_reg = ewm_posicoes.get("GR-ZONE", {"nome": "GR-ZONE", "status": "RECEBIMENTO", "material": "--", "ton": forcar_par(meta_ewm_info.get("gr_zone_ton", 0))})
 ajus1_reg = ewm_posicoes.get("AJUS-001", {"nome": "AJUS-001", "status": "DISPONÍVEL", "material": "--", "ton": 0})
@@ -955,9 +958,8 @@ ajuste_total_ton = forcar_par(ajus1_ton + ajus2_ton)
 att_ewm_str = str(meta_ewm_info.get("atualizado_em", "")).strip()
 txt_est = f"Base {att_ewm_str.split(' ')[1][:5]}" if att_ewm_str and " " in att_ewm_str else ""
 
-
 # ==============================================================================
-# ⚙️ EQUIPAMENTOS: CLASSES, DISPONIBILIDADE & PREVENTIVA / INSPEÇÃO
+# ⚙️ EQUIPAMENTOS (MANUTENÇÃO): CLASSES, EMPILHADEIRAS & PREVENTIVA / INSPEÇÃO
 # ==============================================================================
 CLASSES_EQUIP_ORDEM = [
     ("emp", "🚜", "Empilhadeiras"),
@@ -970,9 +972,8 @@ CLASSES_EQUIP_ORDEM = [
 
 
 def classificar_classe_equip(tipo_str: str, tag_str: str = ""):
-    t = norm_txt(tipo_str)
-    tg = norm_txt(tag_str)
-    if "EMPILHADEIRA" in t or "EMP-" in tg or tg.startswith("EMP"):
+    t, tg = norm_txt(tipo_str), norm_txt(tag_str)
+    if "EMPILHADEIRA" in t or "EMP-" in tg or tg.startswith("EMP") or "EMP" in tg:
         return "emp", 0, "Empilhadeira"
     if "TALHA" in t or "PONTE" in t or "TALHA" in tg:
         return "talha", 1, "Talha Elétrica"
@@ -1002,32 +1003,19 @@ def norm_tag_equip(tag_s: str) -> str:
     s = re.sub(r'^90[\-\s_]*', '', s)
     s = re.sub(r'^TRP', 'TRANS', s)
     s = re.sub(r'[\-\s_]+', '', s)
-    s = re.sub(r'0+(\d+)', r'\1', s)
-    return s
+    return re.sub(r'0+(\d+)', r'\1', s)
 
 
 def classificar_manut_item(alerta_raw: str, saldo_raw: str, is_por_dia: bool = False):
-    """
-    Classifica severidade de Preventiva / Inspeção:
-      0 = VENCIDA (vermelho)
-      1 = CRÍTICO (vermelho)
-      2 = PRÓXIMA / ATENÇÃO (amarelo)
-      3 = EM DIA / NORMAL (verde)
-      4 = SEM META (cinza)
-    """
-    al_str = str(alerta_raw or "").strip()
-    al_u = norm_txt(al_str)
-    sd_str = str(saldo_raw or "").strip()
-    sd_u = norm_txt(sd_str)
-
+    al_str, sd_str = str(alerta_raw or "").strip(), str(saldo_raw or "").strip()
+    al_u, sd_u = norm_txt(al_str), norm_txt(sd_str)
     if (not al_str or al_u in ["NAN", "NONE", "--", "-", "SEM META"]) and (not sd_str or sd_u in ["NAN", "NONE", "--", "-", "SEM META"]):
         return 4, "SEM META", "#64748b", "rgba(100, 116, 139, 0.14)", "--", 999999.0
 
     saldo_num = parse_num_ptbr(sd_str) if sd_u not in ["", "NAN", "NONE", "--", "-", "SEM META"] else 999999.0
     if saldo_num == 999999.0 and al_str:
         m_n = re.search(r'[\-\+]?\d[\d\.,]*', al_str)
-        if m_n:
-            saldo_num = parse_num_ptbr(m_n.group(0))
+        if m_n: saldo_num = parse_num_ptbr(m_n.group(0))
 
     if "VENCIDA" in al_u or (saldo_num <= 0 and sd_u not in ["", "NAN", "NONE", "--", "-", "SEM META"]):
         return 0, "VENCIDA", "#E74C3C", "rgba(231, 76, 60, 0.22)", al_str or f"VENCIDA ({fmt(saldo_num)}{'d' if is_por_dia else 'h'})", saldo_num
@@ -1037,20 +1025,13 @@ def classificar_manut_item(alerta_raw: str, saldo_raw: str, is_por_dia: bool = F
         return 2, "ATENÇÃO", "#FFD600", "rgba(255, 214, 0, 0.16)", al_str, saldo_num
     if any(k in al_u for k in ["NORMAL", "EM DIA"]):
         return 3, "EM DIA", "#00D672", "rgba(0, 214, 114, 0.14)", al_str, saldo_num
-
-    # Fallback numérico caso o texto de alerta esteja vazio
     if is_por_dia:
-        if saldo_num <= 2:
-            return 1, "CRÍTICO", "#E74C3C", "rgba(231, 76, 60, 0.18)", f"CRÍTICO ({fmt(saldo_num)}d)", saldo_num
-        if saldo_num <= 5:
-            return 2, "ATENÇÃO", "#FFD600", "rgba(255, 214, 0, 0.16)", f"ATENÇÃO ({fmt(saldo_num)}d)", saldo_num
+        if saldo_num <= 2: return 1, "CRÍTICO", "#E74C3C", "rgba(231, 76, 60, 0.18)", f"CRÍTICO ({fmt(saldo_num)}d)", saldo_num
+        if saldo_num <= 5: return 2, "ATENÇÃO", "#FFD600", "rgba(255, 214, 0, 0.16)", f"ATENÇÃO ({fmt(saldo_num)}d)", saldo_num
         return 3, "EM DIA", "#00D672", "rgba(0, 214, 114, 0.14)", f"EM DIA (+{fmt(saldo_num)}d)", saldo_num
-    else:
-        if saldo_num <= 50:
-            return 1, "CRÍTICO", "#E74C3C", "rgba(231, 76, 60, 0.18)", f"CRÍTICO ({fmt(saldo_num)}h)", saldo_num
-        if saldo_num <= 100:
-            return 2, "ATENÇÃO", "#FFD600", "rgba(255, 214, 0, 0.16)", f"ATENÇÃO ({fmt(saldo_num)}h)", saldo_num
-        return 3, "EM DIA", "#00D672", "rgba(0, 214, 114, 0.14)", f"NORMAL ({fmt(saldo_num)}h)", saldo_num
+    if saldo_num <= 50: return 1, "CRÍTICO", "#E74C3C", "rgba(231, 76, 60, 0.18)", f"CRÍTICO ({fmt(saldo_num)}h)", saldo_num
+    if saldo_num <= 100: return 2, "ATENÇÃO", "#FFD600", "rgba(255, 214, 0, 0.16)", f"ATENÇÃO ({fmt(saldo_num)}h)", saldo_num
+    return 3, "EM DIA", "#00D672", "rgba(0, 214, 114, 0.14)", f"NORMAL ({fmt(saldo_num)}h)", saldo_num
 
 
 EQUIPAMENTOS_OCULTOS = {"EMP-012", "90-EMP-012"}
@@ -1063,14 +1044,15 @@ if not df_rodizio.empty:
         eq_r = str(_get_col_ci(rr, "EQUIPAMENTO", "TAG", default="")).strip().upper()
         if not eq_r or eq_r in ["NAN", "NONE", "EQUIPAMENTO"]:
             continue
-        posto_r = str(_get_col_ci(rr, "POSTO_OFICIAL", default="")).strip().upper()
-        esc_r = str(_get_col_ci(rr, "STATUS_ESCALA", default="")).strip().upper()
         ch_eq = norm_tag_equip(eq_r)
         if per_r.startswith(norm_txt(turno_op_periodo)[:5]) or ch_eq not in mapa_rodizio:
-            mapa_rodizio[ch_eq] = {"tag_orig": eq_r, "posto": posto_r, "escala": esc_r}
+            mapa_rodizio[ch_eq] = {
+                "tag_orig": eq_r,
+                "posto": str(_get_col_ci(rr, "POSTO_OFICIAL", default="")).strip().upper(),
+                "escala": str(_get_col_ci(rr, "STATUS_ESCALA", default="")).strip().upper(),
+            }
 
-lista_preventiva_inspecao = []
-mapa_prev = {}
+lista_preventiva_inspecao, mapa_prev = [], {}
 if not df_prev_insp.empty:
     df_prev_insp.columns = [norm_txt(c) for c in df_prev_insp.columns]
     for _, rp in df_prev_insp.iterrows():
@@ -1079,71 +1061,41 @@ if not df_prev_insp.empty:
             continue
         tipo_raw = str(_get_col_ci(rp, "TIPO_EQUIPAMENTO", "TIPO", default="Outros")).strip() or "Outros"
         cls_id, ord_cls, tipo_limpo = classificar_classe_equip(tipo_raw, tag_p)
-
         horim_raw = str(_get_col_ci(rp, "HORIMETRO_ATUAL", "HORIMETRO", default="--")).strip()
         horim_fmt = fmt_horim(horim_raw)
         is_dia = ("/" in horim_raw) or cls_id in ["talha", "bike"]
 
         meta_prev_fmt = fmt_horim(_get_col_ci(rp, "META_PREVENTIVA", default="--"))
-        saldo_prev_raw = str(_get_col_ci(rp, "SALDO_PREVENTIVA", default="--")).strip()
-        alerta_prev_raw = str(_get_col_ci(rp, "ALERTA_PREVENTIVA", default="--")).strip()
-        sev_p, st_p, cor_p, bg_p, alerta_p_txt, saldo_p_num = classificar_manut_item(alerta_prev_raw, saldo_prev_raw, is_dia)
-
+        sev_p, st_p, cor_p, bg_p, alerta_p_txt, saldo_p_num = classificar_manut_item(
+            _get_col_ci(rp, "ALERTA_PREVENTIVA", default="--"), _get_col_ci(rp, "SALDO_PREVENTIVA", default="--"), is_dia
+        )
         meta_insp_fmt = fmt_horim(_get_col_ci(rp, "META_INSPECAO_125H", "META_INSPECAO", default="--"))
-        saldo_insp_raw = str(_get_col_ci(rp, "SALDO_INSPECAO_125H", "SALDO_INSPECAO", default="--")).strip()
-        alerta_insp_raw = str(_get_col_ci(rp, "ALERTA_INSPECAO_125H", "ALERTA_INSPECAO", default="SEM META")).strip()
-        sev_i, st_i, cor_i, bg_i, alerta_i_txt, saldo_i_num = classificar_manut_item(alerta_insp_raw, saldo_insp_raw, False)
-
+        sev_i, st_i, cor_i, bg_i, alerta_i_txt, saldo_i_num = classificar_manut_item(
+            _get_col_ci(rp, "ALERTA_INSPECAO_125H", "ALERTA_INSPECAO", default="SEM META"),
+            _get_col_ci(rp, "SALDO_INSPECAO_125H", "SALDO_INSPECAO", default="--"), False
+        )
         disp_p = norm_txt(_get_col_ci(rp, "DISPONIBILIDADE", default="ONLINE"))
         st_op_p = norm_txt(_get_col_ci(rp, "STATUS_OPERACIONAL", "STATUS_OPERACAO", default=""))
         off_p = ("OFFLINE" in disp_p) or ("INDISP" in disp_p) or ("MANUT" in st_op_p)
 
         sev_geral = min(sev_p, sev_i)
         if sev_p <= sev_i:
-            foco_tipo, foco_st, foco_cor, foco_bg, foco_alerta, foco_meta, foco_saldo = (
-                "Prev.", st_p, cor_p, bg_p, alerta_p_txt, meta_prev_fmt, saldo_p_num
-            )
+            foco = ("Prev.", st_p, cor_p, bg_p, alerta_p_txt, meta_prev_fmt, saldo_p_num)
         else:
-            foco_tipo, foco_st, foco_cor, foco_bg, foco_alerta, foco_meta, foco_saldo = (
-                "Insp.", st_i, cor_i, bg_i, alerta_i_txt, meta_insp_fmt, saldo_i_num
-            )
+            foco = ("Insp.", st_i, cor_i, bg_i, alerta_i_txt, meta_insp_fmt, saldo_i_num)
 
         reg_prev = {
-            "tag": tag_p,
-            "cls_id": cls_id,
-            "ordem_tipo": ord_cls,
-            "tipo": tipo_limpo,
-            "off": off_p,
-            "st_op": st_op_p or ("MANUTENÇÃO" if off_p else "OPERAÇÃO"),
-            "horim": horim_fmt,
-            "meta_prev": meta_prev_fmt,
-            "alerta_prev": alerta_p_txt,
-            "st_prev": st_p,
-            "cor_prev": cor_p,
-            "bg_prev": bg_p,
-            "sev_prev": sev_p,
-            "saldo_prev_num": saldo_p_num,
-            "meta_insp": meta_insp_fmt,
-            "alerta_insp": alerta_i_txt,
-            "st_insp": st_i,
-            "cor_insp": cor_i,
-            "bg_insp": bg_i,
-            "sev_insp": sev_i,
-            "saldo_insp_num": saldo_i_num,
-            "sev": sev_geral,
-            "foco_tipo": foco_tipo,
-            "foco_st": foco_st,
-            "foco_cor": foco_cor,
-            "foco_bg": foco_bg,
-            "foco_alerta": foco_alerta,
-            "foco_meta": foco_meta,
-            "foco_saldo": foco_saldo,
+            "tag": tag_p, "cls_id": cls_id, "ordem_tipo": ord_cls, "tipo": tipo_limpo, "off": off_p,
+            "st_op": st_op_p or ("MANUTENÇÃO" if off_p else "OPERAÇÃO"), "horim": horim_fmt,
+            "meta_prev": meta_prev_fmt, "alerta_prev": alerta_p_txt, "st_prev": st_p, "cor_prev": cor_p, "bg_prev": bg_p, "sev_prev": sev_p, "saldo_prev_num": saldo_p_num,
+            "meta_insp": meta_insp_fmt, "alerta_insp": alerta_i_txt, "st_insp": st_i, "cor_insp": cor_i, "bg_insp": bg_i, "sev_insp": sev_i, "saldo_insp_num": saldo_i_num,
+            "sev": sev_geral, "foco_tipo": foco[0], "foco_st": foco[1], "foco_cor": foco[2], "foco_bg": foco[3],
+            "foco_alerta": foco[4], "foco_meta": foco[5], "foco_saldo": foco[6],
         }
         lista_preventiva_inspecao.append(reg_prev)
         mapa_prev[norm_tag_equip(tag_p)] = reg_prev
 
-frota = []
-hora_ref_equip = ""
+frota, hora_ref_equip = [], ""
 if not df_disp_equip.empty:
     df_disp_equip.columns = [norm_txt(c) for c in df_disp_equip.columns]
     for _, rd in df_disp_equip.iterrows():
@@ -1157,73 +1109,38 @@ if not df_disp_equip.empty:
         att_d = str(_get_col_ci(rd, "ATUALIZADO_EM", default="")).strip()
         if att_d and not hora_ref_equip:
             hora_ref_equip = att_d
-
-        is_off = (
-            ("MANUT" in st_disp)
-            or ("INDISP" in st_disp)
-            or ("OFFLINE" in st_disp)
-            or ("MANUT" in norm_txt(st_oper))
-            or ("DISPON" not in st_disp and st_disp != "")
-        )
+        is_off = ("MANUT" in st_disp) or ("INDISP" in st_disp) or ("OFFLINE" in st_disp) or ("MANUT" in norm_txt(st_oper)) or ("DISPON" not in st_disp and st_disp != "")
         ch_n = norm_tag_equip(tag_d)
-        info_p = mapa_prev.get(ch_n, {})
-        info_r = mapa_rodizio.get(ch_n, {})
-        detalhe_op = st_oper
-        if info_r.get("posto") and not is_off:
-            detalhe_op = f"{st_oper} • {info_r['posto']}"
-
+        info_p, info_r = mapa_prev.get(ch_n, {}), mapa_rodizio.get(ch_n, {})
+        detalhe_op = f"{st_oper} • {info_r['posto']}" if (info_r.get("posto") and not is_off) else st_oper
         frota.append({
-            "tag": tag_d,
-            "cls_id": cls_id,
-            "ordem_tipo": ord_cls,
-            "tipo": tp_nome,
-            "off": is_off,
-            "st_label": st_oper if is_off else detalhe_op,
-            "sev": info_p.get("sev", 4),
+            "tag": tag_d, "cls_id": cls_id, "ordem_tipo": ord_cls, "tipo": tp_nome, "off": is_off,
+            "st_label": st_oper if is_off else detalhe_op, "sev": info_p.get("sev", 4),
             "horim": info_p.get("horim", fmt_horim(_get_col_ci(rd, "HORIMETRO", default="--"))),
         })
 elif lista_preventiva_inspecao:
     for info_p in lista_preventiva_inspecao:
-        ch_n = norm_tag_equip(info_p["tag"])
-        info_r = mapa_rodizio.get(ch_n, {})
+        info_r = mapa_rodizio.get(norm_tag_equip(info_p["tag"]), {})
         frota.append({
-            "tag": info_p["tag"],
-            "cls_id": info_p["cls_id"],
-            "ordem_tipo": info_p["ordem_tipo"],
-            "tipo": info_p["tipo"],
-            "off": info_p["off"],
-            "st_label": info_p["st_op"] + (f" • {info_r['posto']}" if info_r.get("posto") and not info_p["off"] else ""),
-            "sev": info_p["sev"],
-            "horim": info_p["horim"],
-        })
-elif mapa_rodizio:
-    for info_r in mapa_rodizio.values():
-        tag_r = info_r["tag_orig"]
-        if tag_r in EQUIPAMENTOS_OCULTOS or "EMP-012" in tag_r:
-            continue
-        cls_id, ord_cls, tp_nome = classificar_classe_equip("", tag_r)
-        is_off = "MANUT" in norm_txt(info_r["escala"]) or "INDISP" in norm_txt(info_r["escala"])
-        frota.append({
-            "tag": tag_r,
-            "cls_id": cls_id,
-            "ordem_tipo": ord_cls,
-            "tipo": tp_nome,
-            "off": is_off,
-            "st_label": f"{info_r['escala']} • {info_r['posto']}".strip(" •"),
-            "sev": 4,
-            "horim": "--",
+            "tag": info_p["tag"], "cls_id": info_p["cls_id"], "ordem_tipo": info_p["ordem_tipo"], "tipo": info_p["tipo"],
+            "off": info_p["off"], "st_label": info_p["st_op"] + (f" • {info_r['posto']}" if info_r.get("posto") and not info_p["off"] else ""),
+            "sev": info_p["sev"], "horim": info_p["horim"],
         })
 
 frota.sort(key=lambda e: (e["ordem_tipo"], e["tag"]))
 equip_disponiveis = [e for e in frota if not e["off"]]
 equip_indisponiveis = [e for e in frota if e["off"]]
-total_online = len(equip_disponiveis)
-total_offline = len(equip_indisponiveis)
+total_online, total_offline = len(equip_disponiveis), len(equip_indisponiveis)
 total_frota = total_online + total_offline
-disp_frota = (total_online / total_frota * 100.0) if total_frota else 0.0
+
+# Disponibilidade EXCLUSIVA de Empilhadeiras (Especificação 8)
+emp_frota = [e for e in frota if e["cls_id"] == "emp"]
+emp_online = [e for e in emp_frota if not e["off"]]
+emp_offline = [e for e in emp_frota if e["off"]]
+total_emp_on, total_emp_off, total_emp = len(emp_online), len(emp_offline), len(emp_frota)
+disp_frota = (total_emp_on / total_emp * 100.0) if total_emp else 0.0
 hora_base_equip = hora_ref_equip or hora_att_disp or hora_att_prev or ""
 
-# Contadores globais de Preventiva & Inspeção
 qtd_prev_crit = sum(1 for e in lista_preventiva_inspecao if e["sev"] <= 1)
 qtd_prev_atenc = sum(1 for e in lista_preventiva_inspecao if e["sev"] == 2)
 qtd_prev_emdia = sum(1 for e in lista_preventiva_inspecao if e["sev"] == 3)
@@ -1231,7 +1148,7 @@ qtd_criticos = qtd_prev_crit
 txt_base_prev = f"Base {hora_att_prev.split(' ')[1][:5]}" if hora_att_prev and " " in hora_att_prev else ""
 
 # ==============================================================================
-# ⚙️ BAFÔMETRO
+# ⚙️ PESSOAL + BAFÔMETRO
 # ==============================================================================
 df_baf = df_bafometro.copy()
 lst_ok, lst_troca, lst_pend = [], [], []
@@ -1264,6 +1181,7 @@ if not df_baf.empty:
 total_baf = len(lst_ok) + len(lst_troca) + len(lst_pend)
 aprov_baf_total = len(lst_ok) + len(lst_troca)
 conf_baf = (aprov_baf_total / total_baf * 100.0) if total_baf else 0.0
+cor_baf = "#00D672" if not lst_pend else "#E74C3C"
 
 
 # ==============================================================================
@@ -1278,11 +1196,7 @@ def carregar_pedidos_zle087():
             df_raw = pd.read_csv(url, header=None, dtype=str)
             if df_raw.empty:
                 return pd.DataFrame(), "--:--"
-            idx = None
-            for i in range(min(6, len(df_raw))):
-                if any("FLUXO" in str(x).strip().upper() for x in df_raw.iloc[i].tolist()):
-                    idx = i
-                    break
+            idx = next((i for i in range(min(6, len(df_raw))) if any("FLUXO" in str(x).strip().upper() for x in df_raw.iloc[i].tolist())), None)
             if idx is None:
                 return pd.DataFrame(), "--:--"
             df = df_raw.iloc[idx + 1:].copy()
@@ -1324,71 +1238,72 @@ if not df_pedidos.empty:
             "prox": f'{str(obter_val(r, ["PROX", "PED"]) or "--").strip()} • {str(obter_val(r, ["PROX", "MAT"]) or "--").strip()}',
             "is_fim": 0 < saldo <= 100.0,
         }
-        if "TRANSF" in fluxo:
-            pedidos_transf.append(item); tot_saldo_transf += saldo
-        else:
-            pedidos_mi.append(item); tot_saldo_mi += saldo
+        if "TRANSF" in fluxo: pedidos_transf.append(item); tot_saldo_transf += saldo
+        else: pedidos_mi.append(item); tot_saldo_mi += saldo
 pedidos_transf.sort(key=lambda x: (not x["is_fim"], x["destino"]))
 pedidos_mi.sort(key=lambda x: (not x["is_fim"], x["destino"]))
 tot_saldo_geral = tot_saldo_transf + tot_saldo_mi
-
+n_fim = sum(1 for i in pedidos_transf + pedidos_mi if i["is_fim"])
 
 # ==============================================================================
-# ⚙️ COMPARATIVO ANUAL (Parametros_Ano + Fechamento_Mes — REGRA EXATA DO MOBILE)
+# ⚙️ COMPARATIVO ANUAL + FECHAMENTO MÊS + CONSOLIDADO TURNOS + GLP
 # ==============================================================================
 params, data_ref_ano = carregar_parametros_ano()
 meses_fechamento = carregar_fechamento_mes()
+turnos_consolidado = carregar_consolidado_turnos()
+meses_glp, maqs_glp = carregar_consolidado_glp()
 
-d_res = max(1, (date(hoje_date.year, 12, 31) - hoje_date).days)
-carr_base = params.get("CARREGAMENTO_BASE", 0.0)
-prod_base = params.get("PRODUCAO_BASE", 0.0)
+fim_ano_date = date(hoje_date.year, 12, 31)
+dias_rest_lista = [hoje_date + timedelta(days=i) for i in range(1, max(0, (fim_ano_date - hoje_date).days) + 1)]
+d_res = max(1, len(dias_rest_lista))
+n_dom = sum(1 for dt in dias_rest_lista if dt.weekday() == 6)
+n_seg = sum(1 for dt in dias_rest_lista if dt.weekday() == 0)
+n_ter_sab = sum(1 for dt in dias_rest_lista if dt.weekday() in (1, 2, 3, 4, 5))
+
+carr_base, prod_base = params.get("CARREGAMENTO_BASE", 0.0), params.get("PRODUCAO_BASE", 0.0)
 meta_est_ano = forcar_par(params.get("META_ESTOQUE_ANO", 3468.0))
-if meta_est_ano < 100:
-    meta_est_ano = 3468
-meta_est = meta_est_ano
-carr_dia = params.get("CARREGAMENTO_DIA", 0.0)
-prod_dia = params.get("PRODUCAO_DIA", 0.0)
-tot_carr = params.get("TOTAL_CARREGAMENTO", 0.0)
-tot_prod = params.get("TOTAL_PRODUCAO", 0.0)
+if meta_est_ano < 100: meta_est_ano = 3468
+carr_dia, prod_dia = params.get("CARREGAMENTO_DIA", 0.0), params.get("PRODUCAO_DIA", 0.0)
+tot_carr, tot_prod = params.get("TOTAL_CARREGAMENTO", 0.0), params.get("TOTAL_PRODUCAO", 0.0)
 
-if tot_carr > 0:
-    ca_at = forcar_par(tot_carr)
-elif carr_base > 0:
-    ca_at = forcar_par(carr_base + max(vol_hoje, carr_dia))
-else:
-    ca_at = forcar_par(1604858.0 + vol_hoje)
-
-if tot_prod > 0:
-    pa_at = forcar_par(tot_prod)
-elif prod_base > 0:
-    pa_at = forcar_par(prod_base + max(prod_hoje_calc, prod_dia))
-else:
-    pa_at = forcar_par(1607494.0 + prod_hoje_calc)
+ca_at = forcar_par(tot_carr) if tot_carr > 0 else (forcar_par(carr_base + max(vol_hoje, carr_dia)) if carr_base > 0 else forcar_par(1604858.0 + vol_hoje))
+pa_at = forcar_par(tot_prod) if tot_prod > 0 else (forcar_par(prod_base + max(prod_hoje_calc, prod_dia)) if prod_base > 0 else forcar_par(1607494.0 + prod_hoje_calc))
 
 if "DIFERENCA_ESTOQUE" in params:
     dif_est_raw = params["DIFERENCA_ESTOQUE"]
-    exp_supera = dif_est_raw >= 0
-    df_pc = forcar_par(abs(dif_est_raw))
+    exp_supera, df_pc = (dif_est_raw >= 0), forcar_par(abs(dif_est_raw))
 else:
-    exp_supera = ca_at >= pa_at
-    df_pc = forcar_par(abs(pa_at - ca_at))
+    exp_supera, df_pc = (ca_at >= pa_at), forcar_par(abs(pa_at - ca_at))
 
-if exp_supera:
-    tv, cv = f"+{fmt(df_pc)} t (Expedição Superando)", "#00D672"
-else:
-    tv, cv = f"+{fmt(df_pc)} t (Produção Superando)", "#FF9F1C"
+tv = f"+{fmt(df_pc)} t (Expedição Superando)" if exp_supera else f"+{fmt(df_pc)} t (Produção Superando)"
+cv = "#00D672" if exp_supera else "#FF9F1C"
 
+# Regra Matemática Obrigatória até 31/12 (Dom máx 3.500 t | Seg máx 4.500 t | Restante em Ter–Sáb)
+vol_total_expedir = max(0.0, (estoque_total + (d_res * 5200.0)) - meta_est_ano)
+cap_dom_seg = (n_dom * 3500.0) + (n_seg * 4500.0)
+vol_rest_ter_sab = max(0.0, vol_total_expedir - cap_dom_seg)
+meta_ter_sab = forcar_par(vol_rest_ter_sab / max(1, n_ter_sab))
 mdc = forcar_par(5200.0 + (max(0.0, estoque_total - meta_est_ano) / d_res))
 ppf = forcar_par(pa_at + (d_res * 5200.0))
 pcf = forcar_par(ca_at + ((estoque_total + (d_res * 5200.0)) - meta_est_ano))
 
+# Mês Atual (Fechamento_Mes + Consolidado_Turnos)
+MESES_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+mes_ref_hoje = f"{hoje_date.month:02d}/{hoje_date.year}"
+mes_atual_fech = next((m for m in meses_fechamento if m["mm"] == hoje_date.month and m["yy"] == hoje_date.year), None)
+if mes_atual_fech is None and meses_fechamento:
+    mes_atual_fech = meses_fechamento[-1]
+lbl_mes_atual = f'{MESES_PT[mes_atual_fech["mm"] - 1]}/{str(mes_atual_fech["yy"])[-2:]}' if mes_atual_fech else f"{MESES_PT[hoje_date.month - 1]}/{str(hoje_date.year)[-2:]}"
 
-def ordena_dest(d):
-    n = str(d["destino"]).upper()
-    if "MI" in n or "LATAM" in n: return 999999
-    try: return int(re.search(r'\d+', n).group())
-    except Exception: return 0
+turnos_mes_atual = [t for t in turnos_consolidado if t["mes_ref"] == mes_ref_hoje]
+if not turnos_mes_atual and turnos_consolidado:
+    ult_mes_t = turnos_consolidado[-1]["mes_ref"]
+    turnos_mes_atual = [t for t in turnos_consolidado if t["mes_ref"] == ult_mes_t]
 
+# GLP Mês Atual
+glp_atual = next((m for m in meses_glp if m["is_atual"]), meses_glp[-1] if meses_glp else {"mes": mes_ref_hoje, "litros": 0.0, "kg": 0.0, "t00": 0.0, "t08": 0.0, "t16": 0.0, "status": ""})
+tot_abast_glp = sum(m["abast"] for m in maqs_glp)
+media_geral_glp = (sum(m["kg"] for m in maqs_glp) / tot_abast_glp) if tot_abast_glp > 0 else 0.0
 
 # ==============================================================================
 # 🎨 CAMADA VISUAL PREMIUM (DARK INDUSTRIAL EXECUTIVE — ZERO SCROLL 100VH)
@@ -1399,15 +1314,15 @@ CSS_EXECUTIVE = """
 
 /* BLOQUEIA ESCURECIMENTO/OPACIDADE DO STREAMLIT NO RERUN */[data-testid="stAppViewBlockContainer"], [data-testid="stMainBlockContainer"], [data-testid="stAppViewContainer"], [data-testid="stVerticalBlock"], [data-testid="stElementContainer"], .element-container, .stMarkdown, .stApp > div { opacity: 1 !important; transition: none !important; filter: none !important; }
 
-/* OCULTA BARRAS E BOTÃO FLUTUANTE "GERENCIAR APLICATIVO" DO STREAMLIT CLOUD */#MainMenu, footer, [data-testid="stHeader"], [data-testid="stFooter"], [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"], [data-testid="stSidebar"], [data-testid="collapsedControl"], [data-testid="manage-app-button"], button[kind="manageApp"], .stAppDeployButton, div[class*="viewerBadge"], div[class*="StatusWidget"], div[class*="_profileContainer"], div[class*="_link_"], a[href*="share.streamlit.io"], a[href*="streamlit.io"], iframe[title*="streamlit"], [data-testid="stElementContainer"]:has(iframe[title*="streamlit"]) { display: none !important; visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; width: 0 !important; height: 0 !important; margin: 0 !important; padding: 0 !important; position: fixed !important; bottom: -9999px !important; right: -9999px !important; }
+/* OCULTA BARRAS E BOTÃO FLUTUANTE "GERENCIAR APLICATIVO" DO STREAMLIT CLOUD (PRESERVANDO stIFrame) */#MainMenu, footer, [data-testid="stHeader"], [data-testid="stFooter"], [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"], [data-testid="stSidebar"], [data-testid="collapsedControl"], [data-testid="manage-app-button"], button[kind="manageApp"], .stAppDeployButton, div[class*="viewerBadge"], div[class*="StatusWidget"], div[class*="_profileContainer"], div[class*="_link_"], a[href*="share.streamlit.io"] { display: none !important; visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; width: 0 !important; height: 0 !important; margin: 0 !important; padding: 0 !important; position: fixed !important; bottom: -9999px !important; right: -9999px !important; }
 
 /* CAMADA FÍSICA DE COBERTURA NO CANTO INFERIOR DIREITO (NEUTRALIZA BADGE DO HOST) */.st-badge-shield { position: fixed; bottom: 0; right: 0; width: 220px; height: 42px; background: #060b14; z-index: 999999; pointer-events: auto; }[data-testid="stVerticalBlock"], [data-testid="stMainBlockContainer"], .block-container { gap: 0 !important; padding: 0 !important; margin: 0 !important; max-width: 100% !important; }
 
-/* TIPOGRAFIA TABULAR GLOBAL PARA NÚMEROS E TONELADAS */.tnum, .kpi .v, .big, .mini .b, table.tb td, .row b, .up-ts, .lab-val, .shift-val, .ind-pct, .ind-sub, .prev-cnt, .mono { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+/* POSICIONAMENTO DO WIDGET INTERATIVO EVOLUÇÃO OPERACIONAL (components.v1.html) */[data-testid="stElementContainer"]:has(iframe[data-testid="stIFrame"]), .element-container:has(iframe) { position: fixed !important; z-index: 25 !important; margin: 0 !important; padding: 0 !important; border-radius: 12px !important; overflow: hidden !important; background: transparent !important; }iframe[data-testid="stIFrame"] { width: 100% !important; height: 100% !important; border: none !important; display: block !important; background: transparent !important; }
 
-/* ==========================================================================
-   SPLASH DE ATUALIZAÇÃO / CARREGAMENTO EM CSS PURO (FADE-OUT AUTOMÁTICO)
-   ========================================================================== */
+/* TIPOGRAFIA TABULAR GLOBAL PARA NÚMEROS E TONELADAS */.tnum, .kpi .v, .big, .mini .b, table.tb td, .row b, .up-ts, .lab-val, .shift-val, .prev-cnt, .mono { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+
+/* SPLASH DE CARREGAMENTO EM CSS PURO */
 @keyframes aloveType {0% { max-width: 0; opacity: 0.3; }55% { max-width: 320px; opacity: 1; }100% { max-width: 320px; opacity: 1; }
 }
 @keyframes aloveBar {0% { width: 8%; }65% { width: 92%; }100% { width: 100%; }
@@ -1415,13 +1330,11 @@ CSS_EXECUTIVE = """
 @keyframes aloveSplashOut {0%, 62% { opacity: 1; visibility: visible; }100% { opacity: 0; visibility: hidden; pointer-events: none; }
 }.alove-splash { position: fixed; inset: 0; z-index: 3000; background: radial-gradient(circle at 50% 45%, #0b2219 0%, #050911 68%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; pointer-events: none; animation: aloveSplashOut 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards; }.md:target ~ .alove-splash { display: none !important; }.splash-word { overflow: hidden; white-space: nowrap; font-family: 'JetBrains Mono', monospace; font-size: 2.1rem; font-weight: 800; letter-spacing: 6px; color: #00FF7F; text-shadow: 0 0 22px rgba(0, 214, 114, 0.55); border-right: 3px solid #00D672; padding-right: 6px; animation: aloveType 0.75s steps(10, end) forwards; }.splash-sub { color: #94a3b8; font-size: 0.72rem; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }.splash-track { width: 220px; height: 4px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); overflow: hidden; }.splash-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #00D672, #38bdf8); box-shadow: 0 0 12px #00D672; animation: aloveBar 0.85s ease-out forwards; }
 
-/* ==========================================================================
-   DESKTOP >= 1280px: TRAVA ZERO-SCROLL 100VW x 100VH REAL SEM CORTES
-   ========================================================================== */
-@media (min-width: 1280px) {html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"], .block-container { width: 100vw !important; height: 100vh !important; max-height: 100vh !important; overflow: hidden !important; }#app { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; display: grid; grid-template-columns: 214px minmax(0, 1fr); background: radial-gradient(circle at 12% 0%, rgba(0, 214, 114, 0.07) 0%, transparent 42%), #060b14; z-index: 10; }.dash { height: 100vh; min-height: 0; min-width: 0; padding: 9px 14px 44px 14px; display: grid; grid-template-rows: clamp(50px, 6.4vh, 56px) auto minmax(0, 1.28fr) minmax(0, 1fr); gap: 10px; overflow: hidden; }
+/* DESKTOP >= 1280px: TRAVA ZERO-SCROLL 100VW x 100VH REAL SEM CORTES */
+@media (min-width: 1280px) {html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"], .block-container { width: 100vw !important; height: 100vh !important; max-height: 100vh !important; overflow: hidden !important; }#app { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; display: grid; grid-template-columns: 214px minmax(0, 1fr); background: radial-gradient(circle at 12% 0%, rgba(0, 214, 114, 0.07) 0%, transparent 42%), #060b14; z-index: 10; }.dash { height: 100vh; min-height: 0; min-width: 0; padding: 9px 14px 44px 14px; display: grid; grid-template-rows: clamp(48px, 6.2vh, 54px) clamp(84px, 12.2vh, 100px) minmax(0, 1.32fr) minmax(0, 1fr); gap: 10px; overflow: hidden; }[data-testid="stElementContainer"]:has(iframe[data-testid="stIFrame"]), .element-container:has(iframe) { left: 228px; top: calc(9px + clamp(48px, 6.2vh, 54px) + 10px + clamp(84px, 12.2vh, 100px) + 10px); width: calc((100vw - 242px - 20px) * 5.6 / 12); height: calc((100vh - 53px - clamp(48px, 6.2vh, 54px) - clamp(84px, 12.2vh, 100px) - 30px) * 1.32 / 2.32); }
 }
 
-/* SIDEBAR EXECUTIVA */.sb { background: linear-gradient(180deg, #08121f 0%, #050a12 100%); border-right: 1px solid rgba(0, 214, 114, 0.18); padding: clamp(8px, 1.25vh, 14px) 11px; display: flex; flex-direction: column; justify-content: space-between; height: 100%; min-height: 0; overflow: hidden; z-index: 50; }.sb-logo { display: flex; flex-direction: column; justify-content: center; gap: clamp(6px, 0.95vh, 9px); min-height: clamp(142px, 20.5vh, 164px); padding: 2px 2px clamp(8px, 1.15vh, 11px) 2px; border-bottom: 1px solid rgba(148, 163, 184, 0.12); margin-bottom: clamp(6px, 0.9vh, 10px); flex-shrink: 0; }.sb-eldorado { background: linear-gradient(180deg, rgba(12, 23, 39, 0.95) 0%, rgba(6, 11, 20, 0.98) 100%); border: 1px solid rgba(0, 214, 114, 0.24); border-radius: 10px; padding: clamp(9px, 1.35vh, 13px) 12px; height: clamp(66px, 9.6vh, 80px); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 12px rgba(0, 0, 0, 0.28); overflow: hidden; }.sb-eldorado img, .sb-eldorado svg { max-width: 100%; max-height: clamp(44px, 6.4vh, 54px); width: auto; height: auto; object-fit: contain; display: block; filter: drop-shadow(0 0 6px rgba(0, 214, 114, 0.12)); }.sb-brand-div { height: 1px; width: 100%; background: linear-gradient(90deg, transparent, rgba(0, 214, 114, 0.34), rgba(148, 163, 184, 0.20), transparent); flex-shrink: 0; }.sb-alove { display: flex; align-items: center; gap: 10px; padding: 2px 4px; }.sb-alove img { width: clamp(38px, 5.2vh, 46px); height: clamp(38px, 5.2vh, 46px); object-fit: contain; border-radius: 10px; flex-shrink: 0; filter: drop-shadow(0 0 8px rgba(0, 214, 114, 0.25)); }.sb-logo-txt b { display: block; color: #ffffff; font-size: clamp(0.95rem, 1.48vh, 1.06rem); font-weight: 800; letter-spacing: 2px; line-height: 1.15; }.sb-logo-txt small { display: block; color: #94a3b8; font-size: 0.64rem; font-weight: 500; margin-top: 2px; }.sb-nav { display: flex; flex-direction: column; gap: clamp(2px, 0.42vh, 5px); flex: 1; min-height: 0; justify-content: space-between; padding: 2px 0; }.sb-nav a { display: flex; align-items: center; gap: 10px; padding: clamp(5px, 0.78vh, 8px) 10px; border-radius: 9px; color: #cbd5e1 !important; text-decoration: none !important; font-size: clamp(0.75rem, 1.2vh, 0.84rem); font-weight: 600; border: 1px solid transparent; transition: all 0.16s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.sb-nav a .nav-ico { width: 20px; text-align: center; font-size: 0.88rem; flex-shrink: 0; }.sb-nav a:hover { background: rgba(0, 214, 114, 0.10); border-color: rgba(0, 214, 114, 0.24); color: #ffffff !important; }.sb-nav a.on { background: linear-gradient(90deg, rgba(0, 214, 114, 0.22) 0%, rgba(0, 214, 114, 0.06) 100%); border-color: rgba(0, 214, 114, 0.48); color: #ffffff !important; box-shadow: 0 0 14px rgba(0, 214, 114, 0.18); }.sb-st { flex-shrink: 0; margin-top: clamp(6px, 0.9vh, 10px); border: 1px solid rgba(0, 214, 114, 0.28); border-radius: 10px; padding: clamp(6px, 0.88vh, 9px) 10px; background: rgba(9, 16, 28, 0.85); }.sb-st b { display: flex; align-items: center; gap: 6px; font-size: 0.71rem; font-weight: 800; letter-spacing: 0.3px; }.sb-st small { display: block; color: #94a3b8; font-size: 0.62rem; margin-top: 2px; }
+/* SIDEBAR EXECUTIVA COM LOGO ELDORADO SEM DISTORÇÃO + SEPARADOR MANUTENÇÃO */.sb { background: linear-gradient(180deg, #08121f 0%, #050a12 100%); border-right: 1px solid rgba(0, 214, 114, 0.18); padding: clamp(7px, 1.1vh, 12px) 10px; display: flex; flex-direction: column; justify-content: space-between; height: 100%; min-height: 0; overflow: hidden; z-index: 50; }.sb-logo { display: flex; flex-direction: column; justify-content: center; gap: clamp(5px, 0.75vh, 8px); padding: 2px 2px clamp(6px, 0.9vh, 9px) 2px; border-bottom: 1px solid rgba(148, 163, 184, 0.12); margin-bottom: clamp(4px, 0.65vh, 8px); flex-shrink: 0; }.sb-eldorado { background: linear-gradient(180deg, rgba(12, 23, 39, 0.95) 0%, rgba(6, 11, 20, 0.98) 100%); border: 1px solid rgba(0, 214, 114, 0.24); border-radius: 10px; padding: 7px 10px; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 12px rgba(0, 0, 0, 0.28); overflow: hidden; }.sb-eldorado img { width: 100%; max-height: 54px; object-fit: contain; transform: none; display: block; }.sb-brand-div { height: 1px; width: 100%; background: linear-gradient(90deg, transparent, rgba(0, 214, 114, 0.34), rgba(148, 163, 184, 0.20), transparent); flex-shrink: 0; }.sb-alove { display: flex; align-items: center; gap: 9px; padding: 1px 4px; }.sb-alove img { width: clamp(32px, 4.4vh, 40px); height: clamp(32px, 4.4vh, 40px); object-fit: contain; border-radius: 9px; flex-shrink: 0; filter: drop-shadow(0 0 8px rgba(0, 214, 114, 0.25)); }.sb-logo-txt b { display: block; color: #ffffff; font-size: clamp(0.9rem, 1.35vh, 1.02rem); font-weight: 800; letter-spacing: 2px; line-height: 1.1; }.sb-logo-txt small { display: block; color: #94a3b8; font-size: 0.61rem; font-weight: 500; margin-top: 1px; }.sb-nav { display: flex; flex-direction: column; gap: clamp(1px, 0.28vh, 3px); flex: 1; min-height: 0; justify-content: space-between; padding: 1px 0; }.sb-nav a { display: flex; align-items: center; gap: 8px; padding: clamp(3.5px, 0.56vh, 6px) 9px; border-radius: 8px; color: #cbd5e1 !important; text-decoration: none !important; font-size: clamp(0.7rem, 1.06vh, 0.8rem); font-weight: 600; border: 1px solid transparent; transition: all 0.16s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.sb-nav a .nav-ico { width: 18px; text-align: center; font-size: 0.82rem; flex-shrink: 0; }.sb-nav a:hover { background: rgba(0, 214, 114, 0.10); border-color: rgba(0, 214, 114, 0.24); color: #ffffff !important; }.sb-nav a.on { background: linear-gradient(90deg, rgba(0, 214, 114, 0.22) 0%, rgba(0, 214, 114, 0.06) 100%); border-color: rgba(0, 214, 114, 0.48); color: #ffffff !important; box-shadow: 0 0 12px rgba(0, 214, 114, 0.18); }.sb-nav a.nav-manut { border-left: 2px solid rgba(255, 159, 28, 0.55); }.sb-nav a.nav-manut:hover { background: rgba(255, 159, 28, 0.12); border-color: rgba(255, 159, 28, 0.42); }.sb-sep { display: flex; align-items: center; gap: 6px; padding: 2px 6px 1px 6px; font-size: 0.56rem; font-weight: 800; letter-spacing: 1px; color: #FF9F1C; text-transform: uppercase; }.sb-sep::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(255, 159, 28, 0.45), transparent); }.sb-st { flex-shrink: 0; margin-top: clamp(4px, 0.65vh, 8px); border: 1px solid rgba(0, 214, 114, 0.28); border-radius: 9px; padding: clamp(5px, 0.72vh, 8px) 9px; background: rgba(9, 16, 28, 0.85); }.sb-st b { display: flex; align-items: center; gap: 6px; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.3px; }.sb-st small { display: block; color: #94a3b8; font-size: 0.59rem; margin-top: 1px; }
 
 /* TOPBAR COM BADGE TECNOLÓGICO ANIMADO + TURNO EM OPERAÇÃO */
 @keyframes pulseBeacon {0% { box-shadow: 0 0 0 0 rgba(0, 214, 114, 0.75); }70% { box-shadow: 0 0 0 8px rgba(0, 214, 114, 0); }100% { box-shadow: 0 0 0 0 rgba(0, 214, 114, 0); }
@@ -1429,50 +1342,38 @@ CSS_EXECUTIVE = """
 @keyframes scanBeam {0% { transform: translateX(-130%) skewX(-22deg); }55%, 100% { transform: translateX(260%) skewX(-22deg); }
 }.hd { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; background: linear-gradient(90deg, #091322 0%, #0b1c24 50%, #091322 100%); border: 1px solid rgba(0, 214, 114, 0.22); border-radius: 12px; padding: 0 14px; min-height: 0; height: 100%; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }.hd-left { justify-self: start; display: flex; align-items: center; min-width: 0; }.hd-tech-badge { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 9px; padding: 6px 13px; border-radius: 9px; background: linear-gradient(90deg, rgba(0, 214, 114, 0.13) 0%, rgba(6, 15, 25, 0.92) 100%); border: 1px solid rgba(0, 214, 114, 0.42); box-shadow: 0 0 16px rgba(0, 214, 114, 0.14), inset 0 0 10px rgba(0, 214, 114, 0.06); }.hd-tech-badge::after { content: ""; position: absolute; top: 0; left: 0; width: 45%; height: 100%; background: linear-gradient(90deg, transparent, rgba(0, 255, 127, 0.20), transparent); animation: scanBeam 4.2s ease-in-out infinite; pointer-events: none; }.hd-beacon { width: 9px; height: 9px; border-radius: 50%; background: #00FF7F; flex-shrink: 0; animation: pulseBeacon 2s infinite; }.hd-tech-txt { font-family: 'JetBrains Mono', monospace; font-size: clamp(0.66rem, 0.86vw, 0.77rem); font-weight: 800; letter-spacing: 0.75px; color: #f8fafc; white-space: nowrap; }.hd-tech-txt span { color: #00FF7F; }.hd-center { justify-self: center; display: flex; align-items: center; gap: 10px; color: #f1f5f9; font-size: clamp(0.8rem, 1.18vw, 0.94rem); font-weight: 700; letter-spacing: 0.35px; text-align: center; white-space: nowrap; }.hd-center::before, .hd-center::after { content: ""; width: 18px; height: 1px; background: linear-gradient(90deg, transparent, rgba(0, 214, 114, 0.55)); }.hd-center::after { background: linear-gradient(90deg, rgba(0, 214, 114, 0.55), transparent); }.hd-right-wrap { justify-self: end; display: flex; align-items: center; gap: 8px; }.hd-shift-pill { display: flex; align-items: center; gap: 7px; background: linear-gradient(180deg, rgba(0, 214, 114, 0.14) 0%, rgba(6, 14, 24, 0.9) 100%); border: 1px solid rgba(0, 214, 114, 0.42); border-radius: 9px; padding: 4px 10px; white-space: nowrap; }.hd-shift-lbl { display: block; color: #94a3b8; font-size: 0.55rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; line-height: 1.1; }.hd-shift-val { display: block; color: #00FF7F; font-size: 0.73rem; font-weight: 800; letter-spacing: 0.3px; line-height: 1.15; }.hd-right { display: flex; align-items: center; gap: 9px; background: rgba(6, 11, 20, 0.72); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 4px 6px 4px 10px; }.up-meta { text-align: right; line-height: 1.15; }.up-lbl { display: block; color: #94a3b8; font-size: 0.58rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }.up-ts { color: #f8fafc; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }.btn-ref { width: 28px; height: 28px; border-radius: 7px; border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.10); display: flex; align-items: center; justify-content: center; color: #e0f2fe !important; text-decoration: none !important; font-size: 0.84rem; transition: all 0.16s ease; flex-shrink: 0; }.btn-ref:hover { background: rgba(56, 189, 248, 0.25); border-color: #38bdf8; transform: rotate(35deg); }.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
-/* GRIDS DO DASHBOARD */.r2 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; min-height: 0; }.r3 { display: grid; grid-template-columns: 5.5fr 3.2fr 3.3fr; gap: 10px; min-height: 0; }.r4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-height: 0; }
+/* GRIDS DO DASHBOARD (FILEIRA 1: 5 KPIs | FILEIRA 2: 5.6fr 3.2fr 3.2fr | FILEIRA 3: 4 CARDS) */.r2 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; min-height: 0; }.r3 { display: grid; grid-template-columns: 5.6fr 3.2fr 3.2fr; gap: 10px; min-height: 0; }.r4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-height: 0; }
 
-/* CARDS / PAINÉIS DARK INDUSTRIAL EXECUTIVE */.pn { background: linear-gradient(180deg, #0c1524 0%, #09101c 100%); border: 1px solid rgba(0, 214, 114, 0.18); border-radius: 12px; padding: clamp(7px, 1.05vh, 11px) 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.03); min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }.pn-t { color: #f1f5f9; font-weight: 800; font-size: clamp(0.66rem, 0.85vw, 0.77rem); text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: clamp(4px, 0.65vh, 7px); display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding-right: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.pn-t small { margin-left: auto; color: #94a3b8; font-weight: 600; font-size: 0.68rem; text-transform: none; letter-spacing: 0; }
+/* CARDS / PAINÉIS DARK INDUSTRIAL EXECUTIVE + ASSINATURA MANUTENÇÃO */.pn { background: linear-gradient(180deg, #0c1524 0%, #09101c 100%); border: 1px solid rgba(0, 214, 114, 0.18); border-radius: 12px; padding: clamp(7px, 1vh, 10px) 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.03); min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }.pn-manut { border-color: rgba(255, 159, 28, 0.34) !important; border-top: 2px solid #FF9F1C !important; border-left: 3px solid #FF9F1C !important; }.pn-t { color: #f1f5f9; font-weight: 800; font-size: clamp(0.64rem, 0.8vw, 0.74rem); text-transform: uppercase; letter-spacing: 0.25px; margin-bottom: clamp(4px, 0.6vh, 7px); display: flex; align-items: center; gap: 5px; flex-shrink: 0; padding-right: 16px; min-width: 0; white-space: nowrap; }.pn-ttl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.manut-badge { margin-left: auto; font-size: 0.5rem; font-weight: 800; letter-spacing: 0.45px; padding: 1px 5px; border-radius: 4px; background: rgba(255, 159, 28, 0.14); border: 1px solid rgba(255, 159, 28, 0.50); color: #FF9F1C; text-transform: uppercase; flex-shrink: 0; white-space: nowrap; }
 
-/* TILES INTERATIVOS */a.tile { position: relative; text-decoration: none !important; color: inherit !important; cursor: pointer; transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease; }a.tile:hover { transform: translateY(-1px); border-color: rgba(0, 214, 114, 0.58) !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 16px rgba(0, 214, 114, 0.16); }a.tile .exp { position: absolute; top: 8px; right: 10px; color: #64748b; font-size: 0.8rem; line-height: 1; transition: color 0.16s ease, transform 0.16s ease; }a.tile:hover .exp { color: #00D672; transform: scale(1.12); }.flexfill { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }.spread-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
+/* TILES INTERATIVOS */a.tile { position: relative; text-decoration: none !important; color: inherit !important; cursor: pointer; transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease; }a.tile:hover { transform: translateY(-1px); border-color: rgba(0, 214, 114, 0.58) !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 16px rgba(0, 214, 114, 0.16); }a.tile.pn-manut:hover { border-color: rgba(255, 159, 28, 0.78) !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 16px rgba(255, 159, 28, 0.18); }a.tile .exp { position: absolute; top: 8px; right: 10px; color: #64748b; font-size: 0.78rem; line-height: 1; transition: color 0.16s ease, transform 0.16s ease; }a.tile:hover .exp { color: #00D672; transform: scale(1.12); }.flexfill { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }.spread-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
 
-/* KPI CARDS (LINHA 1) */.kpi { border-left: 3px solid var(--c) !important; justify-content: space-between; padding: clamp(6px, 0.9vh, 10px) 12px !important; }.kpi .l { color: #cbd5e1; font-size: clamp(0.61rem, 0.74vw, 0.7rem); text-transform: uppercase; font-weight: 700; letter-spacing: 0.25px; display: flex; align-items: center; gap: 5px; white-space: nowrap; padding-right: 14px; overflow: hidden; text-overflow: ellipsis; }.kpi .v { color: #ffffff; font-size: clamp(1.3rem, 2.15vh, 1.75rem); font-weight: 800; line-height: 1.08; margin: 2px 0; letter-spacing: -0.3px; }.kpi .v span { font-size: 0.78rem; color: #94a3b8; font-weight: 600; }.kpi .s { font-size: 0.68rem; color: var(--c); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.bar { width: 100%; height: 5px; background: #132036; border-radius: 999px; overflow: hidden; margin-top: 4px; flex-shrink: 0; }.bar > div { height: 100%; border-radius: 999px; background: var(--c); box-shadow: 0 0 8px var(--c); }
+/* KPI CARDS (LINHA 1) + 4 LINHAS EMBUTIDAS EM PRODUÇÃO HOJE */.kpi { border-left: 3px solid var(--c) !important; justify-content: space-between; padding: clamp(6px, 0.85vh, 9px) 11px !important; }.kpi .l { color: #cbd5e1; font-size: clamp(0.6rem, 0.72vw, 0.69rem); text-transform: uppercase; font-weight: 700; letter-spacing: 0.25px; display: flex; align-items: center; gap: 5px; white-space: nowrap; padding-right: 14px; overflow: hidden; text-overflow: ellipsis; }.kpi .v { color: #ffffff; font-size: clamp(1.24rem, 2.05vh, 1.66rem); font-weight: 800; line-height: 1.06; margin: 2px 0; letter-spacing: -0.3px; }.kpi .v span { font-size: 0.75rem; color: #94a3b8; font-weight: 600; }.kpi .s { font-size: 0.66rem; color: var(--c); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.bar { width: 100%; height: 5px; background: #132036; border-radius: 999px; overflow: hidden; margin-top: 3px; flex-shrink: 0; }.bar > div { height: 100%; border-radius: 999px; background: var(--c); box-shadow: 0 0 8px var(--c); }.kpi-prod-split { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; flex: 1; min-height: 0; }.kpi-lin-grid { display: grid; grid-template-columns: repeat(2, auto); gap: 4px; align-self: center; }.lin-chip { display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 2px 6px; border-radius: 5px; font-size: 0.59rem; font-weight: 800; border: 1px solid currentColor; white-space: nowrap; }
 
-/* COMPONENTES INTERNOS DOS CARDS */.big { color: #ffffff; font-size: clamp(1.2rem, 1.95vh, 1.55rem); font-weight: 800; line-height: 1.08; margin-bottom: 3px; letter-spacing: -0.3px; }.big span { font-size: 0.72rem; color: #94a3b8; font-weight: 600; letter-spacing: 0; }.row { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: clamp(2px, 0.4vh, 5px) 0; border-bottom: 1px solid rgba(148, 163, 184, 0.08); font-size: clamp(0.7rem, 1.12vh, 0.79rem); color: #e2e8f0; min-width: 0; }.row:last-child { border-bottom: none; }.row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.row b { color: #ffffff; font-weight: 700; flex-shrink: 0; }.pill { display: inline-flex; align-items: center; justify-content: center; padding: 2px 9px; border-radius: 999px; font-size: 0.64rem; font-weight: 800; letter-spacing: 0.2px; flex-shrink: 0; }
+/* COMPONENTES INTERNOS DOS CARDS */.big { color: #ffffff; font-size: clamp(1.16rem, 1.85vh, 1.48rem); font-weight: 800; line-height: 1.08; margin-bottom: 2px; letter-spacing: -0.3px; }.big span { font-size: 0.7rem; color: #94a3b8; font-weight: 600; letter-spacing: 0; }.row { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: clamp(2px, 0.35vh, 4.5px) 0; border-bottom: 1px solid rgba(148, 163, 184, 0.08); font-size: clamp(0.68rem, 1.06vh, 0.77rem); color: #e2e8f0; min-width: 0; }.row:last-child { border-bottom: none; }.row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.row b { color: #ffffff; font-weight: 700; flex-shrink: 0; }.pill { display: inline-flex; align-items: center; justify-content: center; padding: 2px 8px; border-radius: 999px; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.2px; flex-shrink: 0; }
 
-/* PILLS DE LINHAS NO CARD STATUS DA OPERAÇÃO */.lin-mini-wrap { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }.lin-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 5px; font-size: 0.61rem; font-weight: 800; border: 1px solid currentColor; }
+/* CARD PLANO VS CARREGADO HOJE (SELETOR CSS PURO PCP | PCE) */.pcp-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }.pcp-wrap > input[type="radio"] { display: none !important; }.pcp-hd { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: clamp(5px, 0.75vh, 8px); flex-shrink: 0; }.pcp-hd-t { color: #f1f5f9; font-weight: 800; font-size: clamp(0.65rem, 0.82vw, 0.75rem); text-transform: uppercase; letter-spacing: 0.3px; display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.pcp-sw { display: inline-flex; background: #060b14; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 7px; padding: 2px; gap: 2px; flex-shrink: 0; }.pcp-sw label { padding: 2px 9px; border-radius: 5px; font-size: 0.63rem; font-weight: 800; color: #94a3b8; cursor: pointer; transition: all 0.15s ease; user-select: none; letter-spacing: 0.4px; }.pcp-sw label:hover { color: #ffffff; }#sw_pcp:checked ~ .pcp-hd .pcp-sw label[for="sw_pcp"] { background: rgba(0, 214, 114, 0.22); color: #00FF7F; border: 1px solid rgba(0, 214, 114, 0.50); }#sw_pce:checked ~ .pcp-hd .pcp-sw label[for="sw_pce"] { background: rgba(56, 189, 248, 0.22); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.50); }.pcp-pane { display: none; flex: 1; min-height: 0; flex-direction: column; justify-content: space-between; gap: 6px; }#sw_pcp:checked ~ .pane-pcp, #sw_pce:checked ~ .pane-pce { display: flex; }.pcp-ms-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-left: 3px solid #38bdf8; border-radius: 8px; padding: clamp(5px, 0.75vh, 8px) 9px; display: flex; flex-direction: column; gap: 3px; }.pcp-ms-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: clamp(0.68rem, 1vh, 0.75rem); }.pcp-ms-sub { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.62rem; color: #94a3b8; }.pce-dev-box { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; background: radial-gradient(circle at 50% 45%, rgba(255, 214, 0, 0.08) 0%, rgba(6, 11, 20, 0.92) 70%); border: 1px dashed rgba(255, 214, 0, 0.38); border-radius: 10px; padding: 14px; }.pce-dev-badge { padding: 4px 12px; border-radius: 999px; background: rgba(255, 214, 0, 0.16); border: 1px solid rgba(255, 214, 0, 0.55); color: #FFD600; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.8px; }
 
-/* CARD INDICADORES PRINCIPAIS ENRIQUECIDO (GRID 2x2 MINI-CARDS) */.ind-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 8px; }.ind-card { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-top: 2px solid var(--c); border-radius: 10px; padding: clamp(6px, 0.9vh, 10px) 10px; display: flex; flex-direction: column; justify-content: space-between; min-height: 0; min-width: 0; }.ind-nm { color: #cbd5e1; font-size: clamp(0.6rem, 0.9vh, 0.69rem); font-weight: 700; text-transform: uppercase; letter-spacing: 0.25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ind-pct { color: #ffffff; font-size: clamp(1.14rem, 2vh, 1.48rem); font-weight: 800; line-height: 1.05; margin: 2px 0; }.ind-sub { color: #94a3b8; font-size: clamp(0.6rem, 0.92vh, 0.69rem); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+/* CARD PLANO VS CARREGADO MÊS + PREVENTIVA + GLP NO DASHBOARD */.mes-bar-row { display: flex; flex-direction: column; gap: 3px; background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 8px; padding: 6px 8px; }.mes-bar-top { display: flex; justify-content: space-between; align-items: center; font-size: 0.68rem; font-weight: 700; }.prev-kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 4px; flex-shrink: 0; }.prev-kpi-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-top: 2px solid var(--c); border-radius: 7px; padding: 3px 6px; display: flex; align-items: center; justify-content: space-between; gap: 4px; }.prev-kpi-box span { font-size: 0.56rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; white-space: nowrap; }.prev-cnt { font-size: 0.84rem; font-weight: 800; color: var(--c); }.prev-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: clamp(2px, 0.32vh, 3.5px) 0; border-bottom: 1px solid rgba(148, 163, 184, 0.08); font-size: clamp(0.66rem, 0.98vh, 0.74rem); min-width: 0; }.prev-row:last-child { border-bottom: none; }.prev-tag { font-family: 'JetBrains Mono', monospace; font-weight: 800; color: #ffffff; flex-shrink: 0; }.prev-hm { color: #94a3b8; font-size: 0.62rem; font-family: 'JetBrains Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }.prev-badge { font-size: 0.58rem; font-weight: 800; padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; white-space: nowrap; flex-shrink: 0; }
 
-/* CARD PREVENTIVA & INSPEÇÃO NO DASHBOARD (4º CARD DA FILEIRA INFERIOR) */.prev-kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 5px; flex-shrink: 0; }.prev-kpi-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-top: 2px solid var(--c); border-radius: 7px; padding: 3px 6px; display: flex; align-items: center; justify-content: space-between; gap: 4px; }.prev-kpi-box span { font-size: 0.58rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; white-space: nowrap; }.prev-cnt { font-size: 0.86rem; font-weight: 800; color: var(--c); }.prev-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: clamp(2px, 0.35vh, 4px) 0; border-bottom: 1px solid rgba(148, 163, 184, 0.08); font-size: clamp(0.67rem, 1.02vh, 0.75rem); min-width: 0; }.prev-row:last-child { border-bottom: none; }.prev-tag { font-family: 'JetBrains Mono', monospace; font-weight: 800; color: #ffffff; flex-shrink: 0; }.prev-hm { color: #94a3b8; font-size: 0.64rem; font-family: 'JetBrains Mono', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }.prev-badge { font-size: 0.6rem; font-weight: 800; padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; white-space: nowrap; flex-shrink: 0; }
+/* MODAIS EXECUTIVOS */.md { display: none; position: fixed; inset: 0; z-index: 1000; align-items: center; justify-content: center; padding: 16px; background: rgba(3, 7, 14, 0.78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }.md:target { display: flex; }.md-bg { position: absolute; inset: 0; cursor: default; }.md-box { position: relative; width: min(780px, 92vw); height: auto; max-height: 87vh; display: flex; flex-direction: column; background: linear-gradient(180deg, #0c1524 0%, #09101c 100%); border: 1px solid rgba(0, 214, 114, 0.28); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(255, 255, 255, 0.04) inset; overflow: hidden; z-index: 2; }.md-wide-est { width: min(1080px, 95vw) !important; max-height: 91vh !important; }.md-wide-ano { width: min(1040px, 95vw) !important; max-height: 91vh !important; }.md-wide-std { width: min(940px, 94vw) !important; max-height: 90vh !important; }.md-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; background: rgba(6, 11, 20, 0.78); border-bottom: 1px solid rgba(148, 163, 184, 0.14); flex-shrink: 0; }.md-title { display: flex; align-items: center; gap: 8px; color: #ffffff; font-size: 0.9rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }.md-extra { margin-left: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(148, 163, 184, 0.12); color: #cbd5e1; font-size: 0.66rem; font-weight: 600; text-transform: none; }.md-x { width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(231, 76, 60, 0.55); background: rgba(231, 76, 60, 0.10); color: #f8fafc !important; text-decoration: none !important; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; font-weight: 800; transition: all 0.15s ease; flex-shrink: 0; }.md-x:hover { background: #E74C3C; border-color: #E74C3C; color: #ffffff !important; }.md-body { padding: 13px 16px 15px 16px; overflow-y: auto; overflow-x: hidden; flex: 1; min-height: 0; }
 
-/* GRÁFICO SVG CONTAINER */.chart-wrap { flex: 1; min-height: 0; width: 100%; position: relative; display: flex; align-items: stretch; }.chart-leg { display: inline-flex; align-items: center; gap: 12px; margin-left: auto; font-size: 0.7rem; font-weight: 600; color: #cbd5e1; text-transform: none; letter-spacing: 0; }.chart-leg span { display: inline-flex; align-items: center; gap: 5px; }
+/* ABAS EM CSS PURO + MENU LATERAL INTERNO EQUIPAMENTOS (#md-frota) */.css-tabs { display: flex; flex-direction: column; }.css-tabs > input[type="radio"] { display: none !important; }.tab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; background: #060b14; padding: 5px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.16); margin-bottom: 10px; }.tab-btn { text-align: center; padding: 7px 12px; border-radius: 7px; font-size: 0.76rem; font-weight: 800; color: #94a3b8; cursor: pointer; transition: all 0.16s ease; border: 1px solid transparent; user-select: none; }.tab-btn:hover { color: #f8fafc; background: rgba(148, 163, 184, 0.08); }.tab-panes > .tab-pane { display: none; }#tab_exp_1:checked ~ .tab-bar label[for="tab_exp_1"], #tab_exp_2:checked ~ .tab-bar label[for="tab_exp_2"], #tab_ped_2:checked ~ .tab-bar label[for="tab_ped_2"], #tab_prev_2:checked ~ .tab-bar label[for="tab_prev_2"] { background: linear-gradient(90deg, rgba(0, 214, 114, 0.22), rgba(0, 214, 114, 0.08)); border-color: rgba(0, 214, 114, 0.52); color: #00FF7F; }#tab_ped_1:checked ~ .tab-bar label[for="tab_ped_1"] { background: linear-gradient(90deg, rgba(0, 132, 255, 0.24), rgba(0, 132, 255, 0.08)); border-color: rgba(56, 189, 248, 0.55); color: #38bdf8; }#tab_prev_1:checked ~ .tab-bar label[for="tab_prev_1"] { background: linear-gradient(90deg, rgba(255, 159, 28, 0.22), rgba(255, 159, 28, 0.08)); border-color: rgba(255, 159, 28, 0.55); color: #FFD600; }#tab_exp_1:checked ~ .tab-panes > .pane-1, #tab_exp_2:checked ~ .tab-panes > .pane-2, #tab_ped_1:checked ~ .tab-panes > .pane-1, #tab_ped_2:checked ~ .tab-panes > .pane-2, #tab_prev_1:checked ~ .tab-panes > .pane-1, #tab_prev_2:checked ~ .tab-panes > .pane-2 { display: block; }
 
-/* ==========================================================================
-   MODAIS COMPACTOS, DENSOS E COM ABAS EM CSS PURO (min(780px, 92vw))
-   ========================================================================== */.md { display: none; position: fixed; inset: 0; z-index: 1000; align-items: center; justify-content: center; padding: 16px; background: rgba(3, 7, 14, 0.78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }.md:target { display: flex; }.md-bg { position: absolute; inset: 0; cursor: default; }.md-box { position: relative; width: min(780px, 92vw); height: auto; max-height: 85vh; display: flex; flex-direction: column; background: linear-gradient(180deg, #0c1524 0%, #09101c 100%); border: 1px solid rgba(0, 214, 114, 0.28); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(255, 255, 255, 0.04) inset; overflow: hidden; z-index: 2; }.md-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; background: rgba(6, 11, 20, 0.75); border-bottom: 1px solid rgba(148, 163, 184, 0.14); flex-shrink: 0; }.md-title { display: flex; align-items: center; gap: 8px; color: #ffffff; font-size: 0.92rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }.md-extra { margin-left: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(148, 163, 184, 0.12); color: #cbd5e1; font-size: 0.68rem; font-weight: 600; text-transform: none; }.md-x { width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(231, 76, 60, 0.55); background: rgba(231, 76, 60, 0.10); color: #f8fafc !important; text-decoration: none !important; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; font-weight: 800; transition: all 0.15s ease; flex-shrink: 0; }.md-x:hover { background: #E74C3C; border-color: #E74C3C; color: #ffffff !important; }.md-body { padding: 13px 16px 15px 16px; overflow-y: auto; overflow-x: hidden; flex: 1; min-height: 0; }
+/* FROTA: CARDS CLICÁVEIS DISPONÍVEIS / INDISPONÍVEIS + SIDEBAR VERTICAL 210px */.eq-scope { display: flex; flex-direction: column; }.eq-scope > input[type="radio"] { display: none !important; }.mini-click { cursor: pointer; transition: all 0.16s ease; display: block; }.mini-click:hover { transform: translateY(-1px); filter: brightness(1.15); }.eq-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px; align-items: start; }.eq-side { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }.eq-side label { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 10px; border-radius: 8px; font-size: 0.74rem; font-weight: 700; color: #cbd5e1; cursor: pointer; border: 1px solid transparent; transition: all 0.15s ease; user-select: none; }.eq-side label:hover { background: rgba(255, 159, 28, 0.10); color: #ffffff; }.eq-side .eq-cnt { font-family: 'JetBrains Mono', monospace; font-size: 0.66rem; padding: 1px 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.14); color: #94a3b8; }.eq-panes > .eq-pane { display: none; }#tab_eq_0:checked ~ .eq-layout .eq-side label[for="tab_eq_0"], #tab_eq_1:checked ~ .eq-layout .eq-side label[for="tab_eq_1"], #tab_eq_2:checked ~ .eq-layout .eq-side label[for="tab_eq_2"], #tab_eq_3:checked ~ .eq-layout .eq-side label[for="tab_eq_3"], #tab_eq_4:checked ~ .eq-layout .eq-side label[for="tab_eq_4"], #tab_eq_5:checked ~ .eq-layout .eq-side label[for="tab_eq_5"], #tab_eq_6:checked ~ .eq-layout .eq-side label[for="tab_eq_6"] { background: linear-gradient(90deg, rgba(255, 159, 28, 0.22), rgba(255, 159, 28, 0.06)); border-color: rgba(255, 159, 28, 0.55); color: #FF9F1C; }#tab_eq_all_ok:checked ~ .cols label[for="tab_eq_all_ok"] { background: rgba(0, 214, 114, 0.16); border-color: #00FF7F !important; box-shadow: 0 0 14px rgba(0, 214, 114, 0.25); }#tab_eq_all_off:checked ~ .cols label[for="tab_eq_all_off"] { background: rgba(231, 76, 60, 0.18); border-color: #E74C3C !important; box-shadow: 0 0 14px rgba(231, 76, 60, 0.25); }#tab_eq_0:checked ~ .eq-layout .eq-panes > .eq-pane-0, #tab_eq_1:checked ~ .eq-layout .eq-panes > .eq-pane-1, #tab_eq_2:checked ~ .eq-layout .eq-panes > .eq-pane-2, #tab_eq_3:checked ~ .eq-layout .eq-panes > .eq-pane-3, #tab_eq_4:checked ~ .eq-layout .eq-panes > .eq-pane-4, #tab_eq_5:checked ~ .eq-layout .eq-panes > .eq-pane-5, #tab_eq_6:checked ~ .eq-layout .eq-panes > .eq-pane-6, #tab_eq_all_ok:checked ~ .eq-layout .eq-panes > .eq-pane-ok, #tab_eq_all_off:checked ~ .eq-layout .eq-panes > .eq-pane-off { display: block; }
 
-/* SISTEMA DE ABAS EM CSS PURO (EXPEDIÇÃO, PEDIDOS, EQUIPAMENTOS E PREVENTIVA) */.css-tabs { display: flex; flex-direction: column; }.css-tabs > input[type="radio"] { display: none !important; }.tab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; background: #060b14; padding: 5px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.16); margin-bottom: 10px; }.tab-bar-multi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; background: #060b14; padding: 5px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.16); margin-bottom: 10px; }.tab-bar-multi .tab-btn { padding: 6px 8px; font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.tab-btn { text-align: center; padding: 7px 12px; border-radius: 7px; font-size: 0.76rem; font-weight: 800; color: #94a3b8; cursor: pointer; transition: all 0.16s ease; border: 1px solid transparent; user-select: none; }.tab-btn:hover { color: #f8fafc; background: rgba(148, 163, 184, 0.08); }.tab-panes > .tab-pane { display: none; }#tab_exp_1:checked ~ .tab-bar label[for="tab_exp_1"], #tab_exp_2:checked ~ .tab-bar label[for="tab_exp_2"], #tab_eq_0:checked ~ .tab-bar-multi label[for="tab_eq_0"], #tab_eq_1:checked ~ .tab-bar-multi label[for="tab_eq_1"], #tab_eq_2:checked ~ .tab-bar-multi label[for="tab_eq_2"], #tab_eq_3:checked ~ .tab-bar-multi label[for="tab_eq_3"], #tab_eq_4:checked ~ .tab-bar-multi label[for="tab_eq_4"], #tab_eq_5:checked ~ .tab-bar-multi label[for="tab_eq_5"], #tab_eq_6:checked ~ .tab-bar-multi label[for="tab_eq_6"] { background: linear-gradient(90deg, rgba(0, 214, 114, 0.22), rgba(0, 214, 114, 0.08)); border-color: rgba(0, 214, 114, 0.52); color: #00FF7F; box-shadow: 0 0 12px rgba(0, 214, 114, 0.15); }#tab_exp_1:checked ~ .tab-panes > .pane-1, #tab_exp_2:checked ~ .tab-panes > .pane-2, #tab_eq_0:checked ~ .tab-panes > .eq-pane-0, #tab_eq_1:checked ~ .tab-panes > .eq-pane-1, #tab_eq_2:checked ~ .tab-panes > .eq-pane-2, #tab_eq_3:checked ~ .tab-panes > .eq-pane-3, #tab_eq_4:checked ~ .tab-panes > .eq-pane-4, #tab_eq_5:checked ~ .tab-panes > .eq-pane-5, #tab_eq_6:checked ~ .tab-panes > .eq-pane-6 { display: block; }#tab_ped_1:checked ~ .tab-bar label[for="tab_ped_1"], #tab_prev_1:checked ~ .tab-bar label[for="tab_prev_1"] { background: linear-gradient(90deg, rgba(255, 159, 28, 0.22), rgba(255, 159, 28, 0.08)); border-color: rgba(255, 159, 28, 0.55); color: #FFD600; }#tab_ped_1:checked ~ .tab-bar label[for="tab_ped_1"] { background: linear-gradient(90deg, rgba(0, 132, 255, 0.24), rgba(0, 132, 255, 0.08)); border-color: rgba(56, 189, 248, 0.55); color: #38bdf8; }#tab_ped_2:checked ~ .tab-bar label[for="tab_ped_2"], #tab_prev_2:checked ~ .tab-bar label[for="tab_prev_2"] { background: linear-gradient(90deg, rgba(0, 214, 114, 0.22), rgba(0, 214, 114, 0.08)); border-color: rgba(0, 214, 114, 0.52); color: #00FF7F; }#tab_ped_1:checked ~ .tab-panes > .pane-1, #tab_ped_2:checked ~ .tab-panes > .pane-2, #tab_prev_1:checked ~ .tab-panes > .pane-1, #tab_prev_2:checked ~ .tab-panes > .pane-2 { display: block; }
+/* ELEMENTOS DENSOS DE MODAL */.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }.mini { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 8px 11px; text-align: center; }.mini .a { color: #94a3b8; font-size: 0.64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }.mini .b { color: #ffffff; font-size: 1.2rem; font-weight: 800; margin-top: 2px; line-height: 1.15; }.sec-lbl { color: #cbd5e1; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; margin: 10px 0 6px 0; padding-left: 7px; border-left: 3px solid #38bdf8; display: flex; align-items: center; justify-content: space-between; }.scroll { max-height: 300px; overflow-y: auto; }table.tb { width: 100%; border-collapse: collapse; font-size: 0.76rem; color: #f8fafc; }table.tb th { color: #94a3b8; font-size: 0.63rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; text-align: center; padding: 6px 6px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); background: rgba(6, 11, 20, 0.55); }table.tb td { padding: 5.5px 6px; text-align: center; border-bottom: 1px dashed rgba(148, 163, 184, 0.12); }table.tb th:first-child, table.tb td:first-child { text-align: left; }table.tb tr:last-child td { border-bottom: none; }
 
-/* ELEMENTOS DENSOS DE MODAL */.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }.mini { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 8px 11px; text-align: center; }.mini .a { color: #94a3b8; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }.mini .b { color: #ffffff; font-size: 1.22rem; font-weight: 800; margin-top: 2px; line-height: 1.15; }.sec-lbl { color: #cbd5e1; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; margin: 10px 0 6px 0; padding-left: 7px; border-left: 3px solid #38bdf8; display: flex; align-items: center; justify-content: space-between; }.scroll { max-height: 300px; overflow-y: auto; }table.tb { width: 100%; border-collapse: collapse; font-size: 0.77rem; color: #f8fafc; }table.tb th { color: #94a3b8; font-size: 0.64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; text-align: center; padding: 6px 6px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); background: rgba(6, 11, 20, 0.55); }table.tb td { padding: 6px 6px; text-align: center; border-bottom: 1px dashed rgba(148, 163, 184, 0.12); }table.tb th:first-child, table.tb td:first-child { text-align: left; }table.tb tr:last-child td { border-bottom: none; }
+/* EXPEDIÇÃO & PRODUÇÃO & EQUIPAMENTOS CARDS */.exp-strip { background: #060b14; border: 1px solid rgba(0, 214, 114, 0.22); border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; }.exp-strip-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 6px; }.shift-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }.shift-card { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; position: relative; }.shift-card.is-live { background: linear-gradient(180deg, rgba(0, 214, 114, 0.11) 0%, #07121e 100%); border: 1.5px solid #00D672; box-shadow: 0 0 16px rgba(0, 214, 114, 0.25); }.shift-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }.shift-nm { color: #e2e8f0; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; }.shift-hr { color: #94a3b8; font-size: 0.65rem; font-weight: 600; font-family: 'JetBrains Mono', monospace; }.badge-live { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 999px; background: rgba(0, 214, 114, 0.18); border: 1px solid rgba(0, 214, 114, 0.55); color: #00FF7F; font-size: 0.58rem; font-weight: 800; white-space: nowrap; }.shift-val { font-size: 1.24rem; font-weight: 800; line-height: 1.15; margin: 1px 0; }.shift-foot { display: flex; justify-content: space-between; align-items: center; font-size: 0.63rem; color: #94a3b8; font-weight: 600; }.dest-empty-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: #060b14; border: 1px dashed rgba(148, 163, 184, 0.22); border-radius: 10px; padding: 9px 12px; font-size: 0.76rem; color: #94a3b8; }.prod-top-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }.prod-stat { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }.prod-stat .ps-l { color: #94a3b8; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; }.prod-stat .ps-v { font-size: 1.32rem; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; }.maq-card { background: linear-gradient(180deg, #0e192b 0%, #09111e 100%); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 12px; padding: 11px 13px; margin-bottom: 9px; }.maq-card:last-child { margin-bottom: 0; }.maq-hd { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 9px; }.maq-lines { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.75rem; color: #cbd5e1; }.maq-line-pill { display: inline-flex; align-items: center; gap: 5px; background: #060b14; border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 3px 8px; font-size: 0.72rem; }.lab-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }.lab-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 9px; padding: 8px 9px; display: flex; flex-direction: column; gap: 3px; }.lab-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }.lab-nm { font-size: 0.65rem; font-weight: 800; color: #94a3b8; }.lab-st { font-size: 0.56rem; font-weight: 800; padding: 1px 5px; border-radius: 4px; text-transform: uppercase; }.lab-val { font-size: 1.38rem; font-weight: 800; line-height: 1.1; margin: 2px 0; }.lab-ref { font-size: 0.62rem; color: #64748b; font-weight: 600; }.maq-ft { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 8px; padding-top: 7px; border-top: 1px dashed rgba(148, 163, 184, 0.14); font-size: 0.72rem; color: #94a3b8; }.eq-badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 8px; margin-bottom: 10px; }.eq-badge { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 9px; background: #060b14; border: 1px solid rgba(0, 214, 114, 0.34); border-left: 3px solid #00D672; }.eq-badge.is-off { background: rgba(231, 76, 60, 0.08); border-color: rgba(231, 76, 60, 0.48); border-left: 3px solid #E74C3C; }.eq-tag { display: flex; align-items: center; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; font-weight: 800; color: #ffffff; }.eq-meta { font-size: 0.64rem; color: #cbd5e1; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }.eq-meta > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.eq-hm { font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; color: #38bdf8; white-space: nowrap; flex-shrink: 0; }
 
-/* MODAL EXPEDIÇÃO REALIZADA — TURNOS ENRIQUECIDOS */.exp-strip { background: #060b14; border: 1px solid rgba(0, 214, 114, 0.22); border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; }.exp-strip-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 6px; }.shift-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }.shift-card { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; position: relative; }.shift-card.is-live { background: linear-gradient(180deg, rgba(0, 214, 114, 0.11) 0%, #07121e 100%); border: 1.5px solid #00D672; box-shadow: 0 0 16px rgba(0, 214, 114, 0.25), inset 0 0 12px rgba(0, 214, 114, 0.06); }.shift-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }.shift-nm { color: #e2e8f0; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; }.shift-hr { color: #94a3b8; font-size: 0.65rem; font-weight: 600; font-family: 'JetBrains Mono', monospace; }.badge-live { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 999px; background: rgba(0, 214, 114, 0.18); border: 1px solid rgba(0, 214, 114, 0.55); color: #00FF7F; font-size: 0.58rem; font-weight: 800; letter-spacing: 0.3px; white-space: nowrap; }.shift-val { font-size: 1.24rem; font-weight: 800; line-height: 1.15; margin: 1px 0; }.shift-foot { display: flex; justify-content: space-between; align-items: center; font-size: 0.63rem; color: #94a3b8; font-weight: 600; }.dest-empty-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: #060b14; border: 1px dashed rgba(148, 163, 184, 0.22); border-radius: 10px; padding: 9px 12px; font-size: 0.76rem; color: #94a3b8; }
+/* MODAL ESTOQUE FÍSICO + PLANTA BAIXA EWM (2 COLUNAS LADO A LADO) */.est-split { display: grid; grid-template-columns: 42fr 58fr; gap: 12px; align-items: start; }.est-panel { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 11px; padding: 9px 10px; min-width: 0; }.ewm-leg { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.62rem; font-weight: 700; color: #cbd5e1; text-transform: none; letter-spacing: 0; }.ewm-leg span { display: inline-flex; align-items: center; gap: 4px; }.ewm-blueprint { background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.05) 0%, transparent 70%), repeating-linear-gradient(0deg, rgba(148, 163, 184, 0.035) 0px, rgba(148, 163, 184, 0.035) 1px, transparent 1px, transparent 16px), repeating-linear-gradient(90deg, rgba(148, 163, 184, 0.035) 0px, rgba(148, 163, 184, 0.035) 1px, transparent 1px, transparent 16px), #050911; border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 10px; padding: 8px; }.ewm-grid { display: grid; grid-template-columns: 24px minmax(0, 1fr) 30px minmax(0, 1fr); grid-template-rows: repeat(9, minmax(38px, auto)); gap: 5px; align-items: stretch; }.ewm-side-tag { display: flex; align-items: center; justify-content: center; border-radius: 6px; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.56rem; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; text-align: center; padding: 4px 2px; }.ewm-portao { grid-column: 1; grid-row: 1 / span 2; background: rgba(56, 189, 248, 0.10); border: 1px solid rgba(56, 189, 248, 0.40); color: #7dd3fc; }.ewm-linprod { grid-column: 1; grid-row: 4 / span 4; background: rgba(0, 214, 114, 0.10); border: 1px solid rgba(0, 214, 114, 0.38); color: #6ee7b7; }.ewm-corridor { grid-column: 3; grid-row: 1 / span 9; position: relative; border-radius: 7px; background: linear-gradient(180deg, rgba(15, 23, 42, 0.95) 0%, rgba(10, 16, 28, 0.98) 100%); border: 1px dashed rgba(148, 163, 184, 0.28); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 2px; overflow: hidden; }.ewm-corridor::before { content: ""; position: absolute; top: 24px; bottom: 24px; left: 50%; border-left: 1.5px dashed rgba(255, 214, 0, 0.32); transform: translateX(-50%); pointer-events: none; }.ewm-corridor-txt { position: relative; z-index: 1; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.56rem; font-weight: 800; letter-spacing: 1.2px; color: #94a3b8; text-transform: uppercase; background: #0c1424; padding: 6px 2px; border-radius: 4px; }.ewm-adm { grid-column: 4; grid-row: 1; background: linear-gradient(180deg, #161f2e 0%, #101723 100%); border: 1px solid #334155; border-radius: 7px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; color: #94a3b8; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }.ewm-c34-wrap { grid-column: 4; grid-row: 4 / span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 3px; border-radius: 8px; background: rgba(56, 189, 248, 0.05); border: 1px dashed rgba(56, 189, 248, 0.26); }.ewm-bay { border-radius: 7px; padding: 4px 7px; border: 1px solid var(--bc); border-left: 3px solid var(--bc); background: var(--bg); display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }.ewm-bay-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }.ewm-bay-code { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 800; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ewm-bay-st { font-size: 0.54rem; font-weight: 800; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--bc); color: var(--bc); background: rgba(6, 11, 20, 0.72); white-space: nowrap; flex-shrink: 0; }.ewm-bay-load { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 0.66rem; font-family: 'JetBrains Mono', monospace; }.ewm-bay-mat { color: #e2e8f0; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ewm-bay-ton { color: var(--bc); font-weight: 800; white-space: nowrap; flex-shrink: 0; }.ewm-c34-wrap .ewm-bay { padding: 5px 6px; }.ewm-c34-wrap .ewm-bay-st { font-size: 0.5rem; padding: 1px 4px; }.ewm-c34-wrap .ewm-bay-load { font-size: 0.62rem; }.ewm-footer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 7px; padding-top: 7px; border-top: 1px dashed rgba(148, 163, 184, 0.22); }
 
-/* MODAL PRODUÇÃO DE CELULOSE — CABEÇALHO COMPACTO & LAB CARDS */.prod-top-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }.prod-stat { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }.prod-stat .ps-l { color: #94a3b8; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; }.prod-stat .ps-v { font-size: 1.32rem; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; }.maq-card { background: linear-gradient(180deg, #0e192b 0%, #09111e 100%); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 12px; padding: 11px 13px; margin-bottom: 9px; }.maq-card:last-child { margin-bottom: 0; }.maq-hd { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 9px; }.maq-lines { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.75rem; color: #cbd5e1; }.maq-line-pill { display: inline-flex; align-items: center; gap: 5px; background: #060b14; border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 3px 8px; font-size: 0.72rem; }.lab-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }.lab-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 9px; padding: 8px 9px; display: flex; flex-direction: column; gap: 3px; }.lab-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }.lab-nm { font-size: 0.65rem; font-weight: 800; color: #94a3b8; letter-spacing: 0.4px; }.lab-st { font-size: 0.56rem; font-weight: 800; padding: 1px 5px; border-radius: 4px; text-transform: uppercase; }.lab-val { font-size: 1.38rem; font-weight: 800; line-height: 1.1; margin: 2px 0; }.lab-ref { font-size: 0.62rem; color: #64748b; font-weight: 600; }.maq-ft { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 8px; padding-top: 7px; border-top: 1px dashed rgba(148, 163, 184, 0.14); font-size: 0.72rem; color: #94a3b8; }
+/* MODAL COMPARATIVO ANUAL (#md-ano — 5 KPIs + GRÁFICO + META TER-SAB) & GLP (#md-glp) */.ano-kpi-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 11px; }.ano-kpi { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-left: 3px solid var(--c); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 3px; min-width: 0; }.ano-kpi .ak-l { color: #94a3b8; font-size: 0.6rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ano-kpi .ak-v { color: #ffffff; font-size: 1.2rem; font-weight: 800; line-height: 1.1; }.ano-kpi .ak-s { color: #94a3b8; font-size: 0.64rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ano-split-meta { display: grid; grid-template-columns: 58fr 42fr; gap: 12px; align-items: stretch; }.glp-split { display: grid; grid-template-columns: 48fr 52fr; gap: 12px; align-items: start; }.ano-card { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 11px; padding: 10px 11px; min-width: 0; display: flex; flex-direction: column; }.ano-bar-list { display: flex; flex-direction: column; gap: 2.5px; }.ano-m-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; gap: 6px; padding: 2px 5px; border-radius: 6px; border: 1px solid transparent; }.ano-m-row.is-now { background: rgba(0, 214, 114, 0.09); border-color: rgba(0, 214, 114, 0.38); }.ano-m-lbl { display: inline-flex; align-items: center; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; font-weight: 800; color: #e2e8f0; white-space: nowrap; }.ano-now-tag { font-size: 0.5rem; font-weight: 800; padding: 1px 4px; border-radius: 4px; background: rgba(0, 214, 114, 0.22); border: 1px solid rgba(0, 214, 114, 0.55); color: #00FF7F; }.ano-m-bars { display: flex; flex-direction: column; gap: 2px; min-width: 0; }.ano-m-track { display: grid; grid-template-columns: minmax(0, 1fr) 66px; align-items: center; gap: 6px; }.ano-m-rail { height: 6px; border-radius: 999px; background: #101b2e; overflow: hidden; }.ano-m-fill { height: 100%; border-radius: 999px; }.ano-m-num { font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; font-weight: 700; text-align: right; white-space: nowrap; line-height: 1.1; }.meta-hero { background: linear-gradient(180deg, rgba(255, 214, 0, 0.11) 0%, #07101d 100%); border: 1.5px solid rgba(255, 214, 0, 0.55); border-radius: 11px; padding: 12px 14px; text-align: center; margin-bottom: 9px; }.meta-hero .mh-lbl { color: #FFD600; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; }.meta-hero .mh-val { color: #ffffff; font-size: 2rem; font-weight: 900; line-height: 1.1; margin: 4px 0; }.meta-hero .mh-sub { color: #cbd5e1; font-size: 0.72rem; font-weight: 600; }.baf-grp-hd { font-size: 0.62rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.6px; padding: 5px 0 2px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); margin-top: 4px; }
 
-/* BADGES DE DISPONIBILIDADE DE EQUIPAMENTOS POR CLASSE */.eq-badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 8px; margin-bottom: 10px; }.eq-badge { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 9px; background: #060b14; border: 1px solid rgba(0, 214, 114, 0.34); border-left: 3px solid #00D672; }.eq-badge.is-off { background: rgba(231, 76, 60, 0.08); border-color: rgba(231, 76, 60, 0.48); border-left: 3px solid #E74C3C; }.eq-tag { display: flex; align-items: center; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; font-weight: 800; color: #ffffff; }.eq-meta { font-size: 0.65rem; color: #cbd5e1; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+/* SCROLLBAR FINA EXECUTIVA */::-webkit-scrollbar { width: 6px; height: 6px; }::-webkit-scrollbar-track { background: #060b14; }::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }::-webkit-scrollbar-thumb:hover { background: #334155; }
 
-/* MODAIS PANORÂMICOS EXECUTIVOS (ESTOQUE EWM 1080px + PRODUÇÃO VS EXPEDIÇÃO 1040px) */.md-wide-est { width: min(1080px, 95vw) !important; max-height: 91vh !important; }.md-wide-ano { width: min(1040px, 95vw) !important; max-height: 91vh !important; }
-
-/* MODAL ESTOQUE FÍSICO + PLANTA BAIXA EWM (2 COLUNAS LADO A LADO) */.est-split { display: grid; grid-template-columns: 42fr 58fr; gap: 12px; align-items: start; }.est-panel { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 11px; padding: 9px 10px; min-width: 0; }.ewm-leg { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.62rem; font-weight: 700; color: #cbd5e1; text-transform: none; letter-spacing: 0; }.ewm-leg span { display: inline-flex; align-items: center; gap: 4px; }.ewm-blueprint { background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.05) 0%, transparent 70%), repeating-linear-gradient(0deg, rgba(148, 163, 184, 0.035) 0px, rgba(148, 163, 184, 0.035) 1px, transparent 1px, transparent 16px), repeating-linear-gradient(90deg, rgba(148, 163, 184, 0.035) 0px, rgba(148, 163, 184, 0.035) 1px, transparent 1px, transparent 16px), #050911; border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 10px; padding: 8px; }.ewm-grid { display: grid; grid-template-columns: 24px minmax(0, 1fr) 30px minmax(0, 1fr); grid-template-rows: repeat(9, minmax(38px, auto)); gap: 5px; align-items: stretch; }.ewm-side-tag { display: flex; align-items: center; justify-content: center; border-radius: 6px; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.56rem; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; text-align: center; padding: 4px 2px; }.ewm-portao { grid-column: 1; grid-row: 1 / span 2; background: rgba(56, 189, 248, 0.10); border: 1px solid rgba(56, 189, 248, 0.40); color: #7dd3fc; }.ewm-linprod { grid-column: 1; grid-row: 4 / span 4; background: rgba(0, 214, 114, 0.10); border: 1px solid rgba(0, 214, 114, 0.38); color: #6ee7b7; }.ewm-corridor { grid-column: 3; grid-row: 1 / span 9; position: relative; border-radius: 7px; background: linear-gradient(180deg, rgba(15, 23, 42, 0.95) 0%, rgba(10, 16, 28, 0.98) 100%); border: 1px dashed rgba(148, 163, 184, 0.28); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 2px; overflow: hidden; }.ewm-corridor::before { content: ""; position: absolute; top: 24px; bottom: 24px; left: 50%; border-left: 1.5px dashed rgba(255, 214, 0, 0.32); transform: translateX(-50%); pointer-events: none; }.ewm-corridor-txt { position: relative; z-index: 1; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.56rem; font-weight: 800; letter-spacing: 1.2px; color: #94a3b8; text-transform: uppercase; background: #0c1424; padding: 6px 2px; border-radius: 4px; }.ewm-adm { grid-column: 4; grid-row: 1; background: linear-gradient(180deg, #161f2e 0%, #101723 100%); border: 1px solid #334155; border-radius: 7px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; color: #94a3b8; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }.ewm-c34-wrap { grid-column: 4; grid-row: 4 / span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 3px; border-radius: 8px; background: rgba(56, 189, 248, 0.05); border: 1px dashed rgba(56, 189, 248, 0.26); }.ewm-bay { border-radius: 7px; padding: 4px 7px; border: 1px solid var(--bc); border-left: 3px solid var(--bc); background: var(--bg); display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; transition: transform 0.14s ease, box-shadow 0.14s ease; }.ewm-bay:hover { transform: translateY(-1px); box-shadow: 0 0 10px rgba(0, 0, 0, 0.5); }.ewm-bay-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }.ewm-bay-code { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 800; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ewm-bay-st { font-size: 0.54rem; font-weight: 800; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--bc); color: var(--bc); background: rgba(6, 11, 20, 0.72); white-space: nowrap; flex-shrink: 0; letter-spacing: 0.2px; }.ewm-bay-load { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 0.66rem; font-family: 'JetBrains Mono', monospace; }.ewm-bay-mat { color: #e2e8f0; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ewm-bay-ton { color: var(--bc); font-weight: 800; white-space: nowrap; flex-shrink: 0; }.ewm-c34-wrap .ewm-bay { padding: 5px 6px; }.ewm-c34-wrap .ewm-bay-st { font-size: 0.5rem; padding: 1px 4px; }.ewm-c34-wrap .ewm-bay-load { font-size: 0.62rem; }.ewm-footer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 7px; padding-top: 7px; border-top: 1px dashed rgba(148, 163, 184, 0.22); }
-
-/* MODAL PRODUÇÃO VS EXPEDIÇÃO UNIFICADO (SEM ABAS — 4 KPIs + GRÁFICO + TABELA MENSAL) */.ano-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 11px; }.ano-kpi { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-left: 3px solid var(--c); border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; justify-content: space-between; gap: 3px; min-width: 0; }.ano-kpi .ak-l { color: #94a3b8; font-size: 0.63rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.35px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ano-kpi .ak-v { color: #ffffff; font-size: 1.28rem; font-weight: 800; line-height: 1.12; }.ano-kpi .ak-s { color: #94a3b8; font-size: 0.67rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ano-split { display: grid; grid-template-columns: 52fr 48fr; gap: 12px; align-items: start; }.ano-card { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 11px; padding: 10px 11px; min-width: 0; }.ano-bar-list { display: flex; flex-direction: column; gap: 2.5px; }.ano-m-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; gap: 6px; padding: 2px 5px; border-radius: 6px; border: 1px solid transparent; }.ano-m-row.is-now { background: rgba(0, 214, 114, 0.09); border-color: rgba(0, 214, 114, 0.38); }.ano-m-lbl { display: inline-flex; align-items: center; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; font-weight: 800; color: #e2e8f0; white-space: nowrap; }.ano-now-tag { font-size: 0.5rem; font-weight: 800; padding: 1px 4px; border-radius: 4px; background: rgba(0, 214, 114, 0.22); border: 1px solid rgba(0, 214, 114, 0.55); color: #00FF7F; letter-spacing: 0.2px; }.ano-m-bars { display: flex; flex-direction: column; gap: 2px; min-width: 0; }.ano-m-track { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 6px; }.ano-m-rail { height: 6px; border-radius: 999px; background: #101b2e; overflow: hidden; }.ano-m-fill { height: 100%; border-radius: 999px; }.ano-m-num { font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; font-weight: 700; text-align: right; white-space: nowrap; line-height: 1.1; }table.tb tr.row-atual td { background: rgba(0, 214, 114, 0.09); }table.tb tr.row-total td { background: rgba(56, 189, 248, 0.10); border-top: 1.5px solid rgba(56, 189, 248, 0.38); font-weight: 800; color: #ffffff; }
-
-/* SCROLLBAR FINA EXECUTIVA (APENAS INTERNA AOS MODAIS) */::-webkit-scrollbar { width: 6px; height: 6px; }::-webkit-scrollbar-track { background: #060b14; }::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }::-webkit-scrollbar-thumb:hover { background: #334155; }
-
-/* ==========================================================================
-   RESPONSIVIDADE < 1280px (TABLET / JANELA REDUZIDA SEM QUEBRA DE ABAS)
-   ========================================================================== */
-@media (max-width: 1279px) {#app { display: flex; flex-direction: column; min-height: 100vh; width: 100%; }.sb { position: sticky; top: 0; width: 100%; height: auto; border-right: none; border-bottom: 1px solid rgba(0, 214, 114, 0.22); padding: 8px 12px; gap: 8px; }.sb-logo { flex-direction: row; align-items: center; justify-content: space-between; min-height: auto; margin-bottom: 0; padding-bottom: 6px; gap: 10px; }.sb-eldorado { height: 42px; padding: 5px 10px; }.sb-eldorado img, .sb-eldorado svg { max-height: 30px; }.sb-brand-div { display: none; }.sb-nav { flex-direction: row; justify-content: flex-start; overflow-x: auto; gap: 6px; padding-bottom: 2px; }.sb-st { display: none; }.dash { padding: 10px 12px 54px 12px; display: flex; flex-direction: column; gap: 10px; }.hd { grid-template-columns: 1fr; justify-items: center; padding: 10px 12px; gap: 8px; }.hd-left, .hd-right-wrap { justify-self: center; flex-wrap: wrap; justify-content: center; }.r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.r3 { grid-template-columns: 1fr; }.r4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.chart-wrap { min-height: 220px; }.lab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.shift-grid { grid-template-columns: 1fr; }.est-split, .ano-split { grid-template-columns: 1fr; }.ano-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* RESPONSIVIDADE < 1280px */
+@media (max-width: 1279px) {#app { display: flex; flex-direction: column; min-height: 100vh; width: 100%; }.sb { position: sticky; top: 0; width: 100%; height: auto; border-right: none; border-bottom: 1px solid rgba(0, 214, 114, 0.22); padding: 8px 12px; gap: 8px; }.sb-logo { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 0; padding-bottom: 6px; gap: 10px; }.sb-eldorado { padding: 4px 10px; }.sb-eldorado img { max-height: 32px; }.sb-brand-div, .sb-sep, .sb-st { display: none; }.sb-nav { flex-direction: row; justify-content: flex-start; overflow-x: auto; gap: 6px; padding-bottom: 2px; }.dash { padding: 10px 12px 54px 12px; display: flex; flex-direction: column; gap: 10px; }.hd { grid-template-columns: 1fr; justify-items: center; padding: 10px 12px; gap: 8px; }.hd-left, .hd-right-wrap { justify-self: center; flex-wrap: wrap; justify-content: center; }.r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }.r3 { grid-template-columns: 1fr; }.r4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }#evol-slot { min-height: 290px; }.lab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.shift-grid, .est-split, .ano-split-meta, .glp-split, .eq-layout { grid-template-columns: 1fr; }.ano-kpi-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>
 """
@@ -1485,20 +1386,8 @@ def pill(txt, cor, fg="#060b14"):
     return f'<span class="pill" style="background:{cor};color:{fg};">{esc(txt)}</span>'
 
 
-def ind_card(ico, nome, pct, cor, sub_abs):
-    p = max(0.0, min(100.0, float(pct)))
-    return (
-        f'<div class="ind-card" style="--c:{cor};">'
-        f'<div class="ind-nm">{ico} {esc(nome)}</div>'
-        f'<div class="ind-pct" style="color:{cor};">{p:.0f}%</div>'
-        f'<div class="bar" style="--c:{cor};height:5px;margin:2px 0;"><div style="width:{p:.1f}%"></div></div>'
-        f'<div class="ind-sub">{esc(sub_abs)}</div>'
-        f'</div>'
-    )
-
-
 def ktile(href, titulo, ico, valor, unid, sub, cor, pct=None):
-    barra = f'<div class="bar"><div style="width:{pct:.0f}%"></div></div>' if pct is not None else '<div style="height:5px;margin-top:4px;"></div>'
+    barra = f'<div class="bar"><div style="width:{pct:.0f}%"></div></div>' if pct is not None else '<div style="height:5px;margin-top:3px;"></div>'
     return (
         f'<a class="pn kpi tile" href="#{href}" style="--c:{cor};"><span class="exp">⤢</span>'
         f'<div class="l"><span>{ico}</span>{titulo}</div>'
@@ -1507,158 +1396,463 @@ def ktile(href, titulo, ico, valor, unid, sub, cor, pct=None):
     )
 
 
-def tile(href, titulo, ico, corpo, cor="rgba(0, 214, 114, 0.18)", extra_hd=""):
+def tile(href, titulo, ico, corpo, cor="rgba(0, 214, 114, 0.18)", extra_hd="", manut=False):
+    cls_m = " pn-manut" if manut else ""
+    mbadge = '<span class="manut-badge">MANUTENÇÃO</span>' if manut else ""
     return (
-        f'<a class="pn tile" href="#{href}" style="border-color:{cor};"><span class="exp">⤢</span>'
-        f'<div class="pn-t"><span>{ico}</span>{titulo}{extra_hd}</div>'
+        f'<a class="pn tile{cls_m}" href="#{href}" style="border-color:{cor};"><span class="exp">⤢</span>'
+        f'<div class="pn-t"><span>{ico}</span><span class="pn-ttl">{titulo}</span>{extra_hd}{mbadge}</div>'
         f'<div class="flexfill">{corpo}</div></a>'
     )
 
 
-def box(titulo, ico, corpo, cor="rgba(0, 214, 114, 0.18)"):
-    return (
-        f'<div class="pn" style="border-color:{cor};">'
-        f'<div class="pn-t" style="padding-right:0;"><span>{ico}</span>{titulo}</div>'
-        f'<div class="flexfill">{corpo}</div></div>'
-    )
-
-
-def modal(id_, titulo, ico, corpo, cor="rgba(0, 214, 114, 0.32)", extra="", sec_id="", box_cls=""):
+def modal(id_, titulo, ico, corpo, cor="rgba(0, 214, 114, 0.32)", extra="", sec_id="", box_cls="", manut=False):
     ex_html = f'<span class="md-extra">{esc(extra)}</span>' if extra else ""
+    mbadge = '<span class="manut-badge" style="margin-left:8px;">MANUTENÇÃO</span>' if manut else ""
     anchor_sec = f'<div id="{sec_id}"></div>' if sec_id else ""
     cls_full = f"md-box {box_cls}".strip()
+    borda_m = "rgba(255, 159, 28, 0.55)" if manut else cor
     return (
         f'<div class="md" id="{id_}"><a class="md-bg" href="#sec-topo" aria-label="Fechar"></a>'
-        f'<div class="{cls_full}" style="border-color:{cor};">'
-        f'<div class="md-hd"><div class="md-title"><span>{ico}</span>{titulo}{ex_html}</div>'
+        f'<div class="{cls_full}" style="border-color:{borda_m};{"border-top:3px solid #FF9F1C;" if manut else ""}">'
+        f'<div class="md-hd"><div class="md-title"><span>{ico}</span>{titulo}{mbadge}{ex_html}</div>'
         f'<a class="md-x" href="#sec-topo" title="Fechar">✕</a></div>'
         f'<div class="md-body">{anchor_sec}{corpo}</div></div></div>'
     )
 
 
-# ---------- GRÁFICO EVOLUÇÃO OPERACIONAL (SVG PROPORCIONAL) ----------
-def svg_evolucao():
-    sh, so = serie_expedicao(hoje_date), serie_expedicao(ontem_date)
-    W, H, L, B, T = 720, 248, 42, 22, 10
-    ymax = max([p[1] for p in sh + so] + [prev_carr * 0.0, 1000.0])
-    step = 1000 if ymax <= 6000 else 2000
-    ymax = (int(ymax // step) + 1) * step
-
-    def xy_num(p):
-        return (L + p[0] / 24.0 * (W - L - 12), T + (H - T - B) * (1 - p[1] / ymax))
-
-    def xy(p):
-        px, py = xy_num(p)
-        return f"{px:.1f},{py:.1f}"
-
-    g = (
-        '<defs>'
-        '<linearGradient id="aloveAreaGrad" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0%" stop-color="#00D672" stop-opacity="0.30"/>'
-        '<stop offset="100%" stop-color="#00D672" stop-opacity="0.01"/>'
-        '</linearGradient>'
-        '</defs>'
-    )
-    for v in range(0, int(ymax) + 1, int(step)):
-        y = T + (H - T - B) * (1 - v / ymax)
-        lbl = f"{v // 1000}k" if v > 0 else "0"
-        g += (
-            f'<line x1="{L}" x2="{W - 12}" y1="{y:.1f}" y2="{y:.1f}" stroke="#16243a" stroke-dasharray="3 3"/>'
-            f'<text x="{L - 7}" y="{y + 3.5:.1f}" fill="#94a3b8" font-size="10.5" font-weight="600" text-anchor="end">{lbl}</text>'
-        )
-    for h in range(0, 25, 4):
-        x = L + h / 24.0 * (W - L - 12)
-        g += f'<text x="{x:.1f}" y="{H - 5}" fill="#94a3b8" font-size="10.5" font-weight="600" text-anchor="middle">{h:02d}h</text>'
-
-    ph = " ".join(xy(p) for p in sh)
-    po = " ".join(xy(p) for p in so)
-    area = f'{ph} {xy((sh[-1][0], 0))} {xy((0, 0))}'
-    lx, ly = xy_num(sh[-1])
-    ponto_atual = f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="4" fill="#00D672" stroke="#060b14" stroke-width="1.5"/>' if len(sh) > 1 else ""
-    return (
-        f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;display:block;">{g}'
-        f'<polygon points="{area}" fill="url(#aloveAreaGrad)"/>'
-        f'<polyline points="{po}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4"/>'
-        f'<polyline points="{ph}" fill="none" stroke="#00D672" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>'
-        f'{ponto_atual}</svg>'
-    )
-
-
-grafico = (svg_evolucao() if lins_exp else '<div style="color:#64748b;margin:auto;font-size:.82rem;">Sem dados de expedição.</div>')
-leg_inline = (
-    '<span class="chart-leg">'
-    '<span><i class="dot" style="background:#00D672;width:8px;height:8px;"></i>Hoje</span>'
-    '<span><i class="dot" style="background:#38bdf8;width:8px;height:8px;"></i>Ontem</span>'
-    '</span>'
+# ---------- WIDGET INTERATIVO EVOLUÇÃO OPERACIONAL (components.v1.html) ----------
+sh_pts = serie_expedicao(hoje_date) if lins_exp else [(0.0, 0)]
+so_pts = serie_expedicao(ontem_date) if lins_exp else [(0.0, 0)]
+evol_payload_json = json.dumps(
+    {"hoje": sh_pts, "ontem": so_pts, "cobertura": cobertura_destinos, "planoTotal": int(total_exp_meta)},
+    ensure_ascii=False,
 )
 
-# ---------- STATUS DA OPERAÇÃO (SEM TRANSBORDO — 7 LINHAS UNIFORMES) ----------
-cor_baf = "#00D672" if not lst_pend else "#E74C3C"
-n_prod_ok = "Operacional" if prod_hoje_calc > 0 and not any(m.get("desclassificando") for m in dados_maquinas.values() if m) else ("Atenção" if prod_hoje_calc > 0 else "Parado")
+EVOL_WIDGET_HTML = f"""<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+*{{box-sizing:border-box;margin:0;padding:0;}}
+html,body{{width:100%;height:100%;overflow:hidden;background:#09101c;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#f8fafc;}}
+.card{{width:100%;height:100%;display:flex;flex-direction:column;background:linear-gradient(180deg,#0c1524 0%,#09101c 100%);border:1px solid rgba(0,214,114,0.22);border-radius:12px;padding:9px 12px;position:relative;overflow:hidden;}}
+.hd{{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:6px;flex-shrink:0;}}
+.ttl{{color:#f1f5f9;font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.25px;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}}
+.ctrls{{display:flex;align-items:center;gap:4px;flex-shrink:0;}}
+.seg{{display:inline-flex;background:#060b14;border:1px solid rgba(148,163,184,0.20);border-radius:7px;padding:2px;gap:2px;}}
+.seg button{{background:transparent;border:1px solid transparent;color:#94a3b8;font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:5px;cursor:pointer;transition:all .15s;white-space:nowrap;}}
+.seg button:hover{{color:#fff;}}
+.seg button.on{{background:rgba(0,214,114,0.20);border-color:rgba(0,214,114,0.52);color:#00FF7F;}}
+.seg button.on-blue{{background:rgba(56,189,248,0.20);border-color:rgba(56,189,248,0.55);color:#38bdf8;}}
+.btn-mode{{background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;font-size:9.5px;font-weight:800;padding:2.5px 7px;border-radius:7px;cursor:pointer;white-space:nowrap;transition:all .15s;}}
+.btn-mode:hover,.btn-mode.active{{background:rgba(56,189,248,0.26);border-color:#38bdf8;color:#fff;}}
+.btn-exp{{color:#64748b;background:transparent;border:none;font-size:13px;cursor:pointer;padding:0 2px;line-height:1;}}
+.btn-exp:hover{{color:#00D672;}}
+.body{{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;}}
+svg#chart{{width:100%;height:100%;display:block;cursor:crosshair;}}
+.tip{{position:absolute;pointer-events:none;display:none;z-index:20;background:rgba(6,11,20,0.96);border:1px solid rgba(0,214,114,0.52);border-radius:8px;padding:6px 9px;box-shadow:0 8px 24px rgba(0,0,0,0.7);font-size:11px;min-width:138px;}}
+.tip-t{{font-family:'JetBrains Mono',monospace;font-size:10px;color:#94a3b8;font-weight:700;margin-bottom:3px;border-bottom:1px solid rgba(148,163,184,0.16);padding-bottom:2px;}}
+.tip-r{{display:flex;justify-content:space-between;align-items:center;gap:10px;font-variant-numeric:tabular-nums;margin-top:2px;}}
+.cob-wrap{{display:none;flex:1;min-height:0;flex-direction:column;gap:5px;overflow-y:auto;padding-right:2px;}}
+.cob-leg{{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:10px;color:#cbd5e1;font-weight:700;margin-bottom:2px;flex-shrink:0;flex-wrap:wrap;}}
+.cob-leg .lg-items{{display:flex;gap:10px;align-items:center;}}
+.dot{{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;}}
+.cob-row{{background:#060b14;border:1px solid rgba(148,163,184,0.14);border-radius:7px;padding:5px 8px;display:flex;flex-direction:column;gap:3px;}}
+.cob-row:hover{{border-color:rgba(56,189,248,0.45);}}
+.cob-top{{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;}}
+.cob-nm{{font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}
+.cob-nums{{font-family:'JetBrains Mono',monospace;font-size:10px;color:#cbd5e1;display:flex;align-items:center;gap:6px;flex-shrink:0;}}
+.cob-badge{{font-size:9px;font-weight:800;padding:1px 5px;border-radius:4px;border:1px solid currentColor;}}
+.cob-bar-wrap{{position:relative;height:10px;background:#101c30;border-radius:999px;overflow:visible;}}
+.cob-bar-in{{height:100%;display:flex;border-radius:999px;overflow:hidden;}}
+.cob-seg-g{{background:#00D672;height:100%;}}
+.cob-seg-b{{background:#38a9ff;height:100%;}}
+.cob-meta-pin{{position:absolute;top:-2px;bottom:-2px;width:2px;background:#FFD600;box-shadow:0 0 6px #FFD600;}}
+::-webkit-scrollbar{{width:5px;}}::-webkit-scrollbar-thumb{{background:#1e293b;border-radius:999px;}}
+</style></head><body>
+<div class="card">
+  <div class="hd">
+    <div class="ttl" id="wTitle"><span>📊</span><span>Evolução Operacional</span></div>
+    <div class="ctrls">
+      <div class="seg" id="segCurves">
+        <button id="bBoth" class="on" onclick="setFilter('both')">Ambos</button>
+        <button id="bHoje" onclick="setFilter('hoje')">Hoje</button>
+        <button id="bOntem" onclick="setFilter('ontem')">Ontem (D-1)</button>
+      </div>
+      <button class="btn-mode" id="bMode" onclick="toggleMode()">🚛 Cobertura vs Plano</button>
+      <button class="btn-exp" title="Abrir modal Expedição" onclick="openExp()">⤢</button>
+    </div>
+  </div>
+  <div class="body" id="chartBody">
+    <svg id="chart" viewBox="0 0 720 240" preserveAspectRatio="none"></svg>
+    <div class="tip" id="tip"></div>
+    <div class="cob-wrap" id="cobWrap"></div>
+  </div>
+</div>
+<script>
+const DATA = {evol_payload_json};
+let curFilter = 'both';
+let curMode = 'evol';
 
-chips_linhas_dash = '<span class="lin-mini-wrap">' + "".join(
-    f'<span class="lin-chip" style="color:{status_linhas[l]["cor"]};background:{status_linhas[l]["bg"]};" '
-    f'title="Linha {l}: {status_linhas[l]["status"]} ({fmt(status_linhas[l]["ton"])} t)">L{l} ●</span>'
-    for l in ["A", "B", "C", "D"]
-) + '</span>'
+function fmtT(n){{ return Math.round(n).toString().replace(/\\B(?=(\\d{{3}})+(?!\\d))/g, '.'); }}
+function fmtH(h){{ const hh = Math.floor(h), mm = Math.min(59, Math.round((h - hh)*60)); return String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0'); }}
+function openExp(){{ try{{ window.parent.location.hash = '#md-exp'; }}catch(e){{}} }}
 
-cor_turno_card = "#FF9F1C" if turno_op_folga else "#00FF7F"
-txt_turno_card = f"TURNO {turno_op_letra} (FOLGA)" if turno_op_folga else f"TURNO {turno_op_letra} • {turno_op_janela}"
+function interp(pts, xh){{
+  if(!pts || !pts.length) return null;
+  if(xh < pts[0][0] || xh > pts[pts.length-1][0]) return null;
+  for(let i=0;i<pts.length-1;i++){{
+    const a=pts[i], b=pts[i+1];
+    if(xh >= a[0] && xh <= b[0]){{
+      const t = (b[0]===a[0]) ? 0 : (xh - a[0]) / (b[0] - a[0]);
+      return a[1] + t*(b[1]-a[1]);
+    }}
+  }}
+  return pts[pts.length-1][1];
+}}
 
-st_rows = [
-    ("Produção", n_prod_ok, "#00D672" if n_prod_ok == "Operacional" else ("#FFD600" if n_prod_ok == "Atenção" else "#E74C3C")),
-    ("Expedição", "Operacional" if vol_hoje > 0 else "Sem carga", "#00D672" if vol_hoje > 0 else "#FFD600"),
-    ("Pátio", "Normal" if total_veiculos_fisicos > 0 else "Vazio", "#38bdf8" if total_veiculos_fisicos > 0 else "#FFD600"),
-    ("Equipamentos", f"{total_online}/{total_frota} disp." if total_offline == 0 else f"{total_offline} indisp.", "#00D672" if total_offline == 0 else "#FF9F1C"),
-    ("Bafômetro", f"{conf_baf:.0f}%" if not lst_pend else f"{len(lst_pend)} pend.", "#00D672" if not lst_pend else "#E74C3C"),
-]
+function renderChart(){{
+  const svg = document.getElementById('chart');
+  const W=720, H=240, L=44, R=14, T=12, B=24;
+  const sh = DATA.hoje || [[0,0]], so = DATA.ontem || [[0,0]];
+  let vals = [1000];
+  if(curFilter==='both' || curFilter==='hoje') vals = vals.concat(sh.map(p=>p[1]));
+  if(curFilter==='both' || curFilter==='ontem') vals = vals.concat(so.map(p=>p[1]));
+  let ymax = Math.max(...vals);
+  const step = ymax <= 6000 ? 1000 : 2000;
+  ymax = (Math.floor(ymax/step)+1)*step;
 
-st_html = (
-    '<div class="spread-rows">'
-    f'<div class="row"><span>⏱️ Turno em Operação</span>{pill(txt_turno_card, cor_turno_card)}</div>'
-    f'<div class="row"><span>⚙️ Linhas Celulose</span>{chips_linhas_dash}</div>'
-    + "".join(
-        f'<div class="row"><span><span class="dot" style="background:{c};width:7px;height:7px;margin-right:6px;"></span>{n}</span>{pill(t, c)}</div>'
-        for n, t, c in st_rows
+  const px = h => L + (h/24)*(W-L-R);
+  const py = v => T + (H-T-B)*(1 - v/ymax);
+
+  let s = '<defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00D672" stop-opacity="0.32"/><stop offset="100%" stop-color="#00D672" stop-opacity="0.01"/></linearGradient></defs>';
+  for(let v=0; v<=ymax; v+=step){{
+    const y = py(v);
+    s += `<line x1="${{L}}" x2="${{W-R}}" y1="${{y.toFixed(1)}}" y2="${{y.toFixed(1)}}" stroke="#16243a" stroke-dasharray="3 3"/>`;
+    s += `<text x="${{L-7}}" y="${{(y+3.5).toFixed(1)}}" fill="#94a3b8" font-size="10.5" font-weight="600" text-anchor="end">${{v>0?(v/1000)+'k':'0'}}</text>`;
+  }}
+  for(let h=0; h<=24; h+=4){{
+    const x = px(h);
+    s += `<text x="${{x.toFixed(1)}}" y="${{H-6}}" fill="#94a3b8" font-size="10.5" font-weight="600" text-anchor="middle">${{String(h).padStart(2,'0')}}h</text>`;
+  }}
+  if((curFilter==='both' || curFilter==='ontem') && so.length>1){{
+    const po = so.map(p=>`${{px(p[0]).toFixed(1)}},${{py(p[1]).toFixed(1)}}`).join(' ');
+    s += `<polyline points="${{po}}" fill="none" stroke="#38bdf8" stroke-width="2.1" stroke-dasharray="5 4"/>`;
+  }}
+  if((curFilter==='both' || curFilter==='hoje') && sh.length>1){{
+    const ph = sh.map(p=>`${{px(p[0]).toFixed(1)}},${{py(p[1]).toFixed(1)}}`).join(' ');
+    const last = sh[sh.length-1];
+    const area = `${{ph}} ${{px(last[0]).toFixed(1)}},${{py(0).toFixed(1)}} ${{px(0).toFixed(1)}},${{py(0).toFixed(1)}}`;
+    s += `<polygon points="${{area}}" fill="url(#gArea)"/>`;
+    s += `<polyline points="${{ph}}" fill="none" stroke="#00D672" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+    s += `<circle cx="${{px(last[0]).toFixed(1)}}" cy="${{py(last[1]).toFixed(1)}}" r="4" fill="#00D672" stroke="#060b14" stroke-width="1.5"/>`;
+  }}
+  s += `<line id="gLine" x1="0" x2="0" y1="${{T}}" y2="${{H-B}}" stroke="rgba(248,250,252,0.45)" stroke-width="1.2" stroke-dasharray="3 3" style="display:none"/>`;
+  s += `<circle id="dotH" cx="0" cy="0" r="5" fill="#00FF7F" stroke="#060b14" stroke-width="2" style="display:none"/>`;
+  s += `<circle id="dotO" cx="0" cy="0" r="4.5" fill="#38bdf8" stroke="#060b14" stroke-width="2" style="display:none"/>`;
+  s += `<rect id="hit" x="${{L}}" y="${{T}}" width="${{W-L-R}}" height="${{H-T-B}}" fill="transparent"/>`;
+  svg.innerHTML = s;
+
+  const hit = document.getElementById('hit');
+  const gLine = document.getElementById('gLine');
+  const dotH = document.getElementById('dotH');
+  const dotO = document.getElementById('dotO');
+  const tip = document.getElementById('tip');
+  const body = document.getElementById('chartBody');
+
+  hit.onmousemove = function(ev){{
+    const rc = svg.getBoundingClientRect();
+    const xSvg = ((ev.clientX - rc.left) / rc.width) * W;
+    const xh = Math.max(0, Math.min(24, ((xSvg - L) / (W - L - R)) * 24));
+    const gx = px(xh);
+    gLine.setAttribute('x1', gx); gLine.setAttribute('x2', gx); gLine.style.display = 'block';
+    const vh = (curFilter==='both'||curFilter==='hoje') ? interp(sh, xh) : null;
+    const vo = (curFilter==='both'||curFilter==='ontem') ? interp(so, xh) : null;
+    if(vh !== null){{ dotH.setAttribute('cx', gx); dotH.setAttribute('cy', py(vh)); dotH.style.display='block'; }} else dotH.style.display='none';
+    if(vo !== null){{ dotO.setAttribute('cx', gx); dotO.setAttribute('cy', py(vo)); dotO.style.display='block'; }} else dotO.style.display='none';
+    if(vh === null && vo === null){{ tip.style.display='none'; return; }}
+    let rows = `<div class="tip-t">⏱️ Horário: ${{fmtH(xh)}}</div>`;
+    if(vh !== null) rows += `<div class="tip-r"><span style="color:#00FF7F;font-weight:700;">● Hoje</span><b>${{fmtT(vh)}} t</b></div>`;
+    if(vo !== null) rows += `<div class="tip-r"><span style="color:#38bdf8;font-weight:700;">● Ontem</span><b>${{fmtT(vo)}} t</b></div>`;
+    if(vh !== null && vo !== null){{
+      const d = Math.round(vh - vo);
+      const dc = d >= 0 ? '#00D672' : '#FF9F1C';
+      rows += `<div class="tip-r" style="border-top:1px dashed rgba(148,163,184,0.2);padding-top:2px;margin-top:3px;"><span style="color:#94a3b8;">Dif.</span><b style="color:${{dc}};">${{d>=0?'+':''}}${{fmtT(d)}} t</b></div>`;
+    }}
+    tip.innerHTML = rows; tip.style.display = 'block';
+    const br = body.getBoundingClientRect();
+    let tx = ev.clientX - br.left + 12;
+    let ty = ev.clientY - br.top - 16;
+    if(tx + 165 > br.width) tx = ev.clientX - br.left - 168;
+    if(ty < 4) ty = 4;
+    if(ty + 86 > br.height) ty = br.height - 88;
+    tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
+  }};
+  hit.onmouseleave = function(){{ gLine.style.display='none'; dotH.style.display='none'; dotO.style.display='none'; tip.style.display='none'; }};
+}}
+
+function renderCobertura(){{
+  const wrap = document.getElementById('cobWrap');
+  const lst = DATA.cobertura || [];
+  if(!lst.length){{ wrap.innerHTML = '<div style="margin:auto;color:#64748b;font-size:12px;">Sem destinos ativos no cruzamento Plano × Pátio.</div>'; return; }}
+  const maxV = Math.max(...lst.map(d => Math.max(d.plano, d.disp + d.prog)), 100);
+  let h = '<div class="cob-leg"><div class="lg-items"><span><i class="dot" style="background:#00D672;"></i>Disp. Fábrica (00/01/FC)</span><span><i class="dot" style="background:#38a9ff;"></i>Prog. / Chegando (PR)</span><span><i class="dot" style="background:#FFD600;"></i>Meta Plano Hoje</span></div><span>Plano Total: <b>' + fmtT(DATA.planoTotal) + ' t</b></span></div>';
+  lst.forEach(d => {{
+    const pDisp = Math.min(100, (d.disp / maxV) * 100);
+    const pProg = Math.min(100 - pDisp, (d.prog / maxV) * 100);
+    const pMeta = d.plano > 0 ? Math.min(100, (d.plano / maxV) * 100) : 0;
+    const stBadge = d.plano <= 0 ? '<span class="cob-badge" style="color:#94a3b8;">EXTRA</span>' :
+      (d.deficit > 0 ? `<span class="cob-badge" style="color:#E74C3C;background:rgba(231,76,60,0.16);">DÉFICIT -${{fmtT(d.deficit)}} t</span>` :
+      `<span class="cob-badge" style="color:#00FF7F;background:rgba(0,214,114,0.14);">COBERTO</span>`);
+    const pin = pMeta > 0 ? `<div class="cob-meta-pin" style="left:${{pMeta.toFixed(1)}}%;" title="Plano: ${{fmtT(d.plano)}} t"></div>` : '';
+    h += `<div class="cob-row" title="Plano: ${{fmtT(d.plano)}}t | Disp. Fábrica: ${{fmtT(d.disp)}}t (${{d.disp_veic}}v) | Prog. PR: ${{fmtT(d.prog)}}t (${{d.prog_veic}}v)">
+      <div class="cob-top">
+        <span class="cob-nm">${{d.nome}}</span>
+        <span class="cob-nums">
+          <span style="color:#00D672;">${{fmtT(d.disp)}}t</span> + <span style="color:#38a9ff;">${{fmtT(d.prog)}}t</span>
+          <span style="color:#94a3b8;">/ 🎯 ${{fmtT(d.plano)}}t</span>
+          ${{stBadge}}
+        </span>
+      </div>
+      <div class="cob-bar-wrap"><div class="cob-bar-in"><div class="cob-seg-g" style="width:${{pDisp.toFixed(1)}}%"></div><div class="cob-seg-b" style="width:${{pProg.toFixed(1)}}%"></div></div>${{pin}}</div>
+    </div>`;
+  }});
+  wrap.innerHTML = h;
+}}
+
+function setFilter(f){{
+  curFilter = f;
+  document.getElementById('bBoth').className = f==='both' ? 'on' : '';
+  document.getElementById('bHoje').className = f==='hoje' ? 'on' : '';
+  document.getElementById('bOntem').className = f==='ontem' ? 'on-blue' : '';
+  renderChart();
+}}
+
+function toggleMode(){{
+  curMode = curMode==='evol' ? 'cob' : 'evol';
+  const isCob = curMode==='cob';
+  document.getElementById('chart').style.display = isCob ? 'none' : 'block';
+  document.getElementById('tip').style.display = 'none';
+  document.getElementById('segCurves').style.display = isCob ? 'none' : 'inline-flex';
+  document.getElementById('cobWrap').style.display = isCob ? 'flex' : 'none';
+  document.getElementById('wTitle').innerHTML = isCob ? '<span>🚛</span><span>Cobertura de Carretas vs Plano</span>' : '<span>📊</span><span>Evolução Operacional</span>';
+  const bm = document.getElementById('bMode');
+  bm.textContent = isCob ? '📊 Evolução 24h' : '🚛 Cobertura vs Plano';
+  bm.className = isCob ? 'btn-mode active' : 'btn-mode';
+  if(isCob) renderCobertura(); else renderChart();
+}}
+
+function syncSlot(){{
+  try{{
+    const pdoc = window.parent.document;
+    const slot = pdoc.getElementById('evol-slot');
+    const fe = window.frameElement;
+    if(!slot || !fe) return;
+    const box = fe.closest('[data-testid="stElementContainer"]') || fe.parentElement;
+    const r = slot.getBoundingClientRect();
+    if(r.width > 40 && r.height > 40){{
+      box.style.setProperty('position', 'fixed', 'important');
+      box.style.setProperty('left', r.left + 'px', 'important');
+      box.style.setProperty('top', r.top + 'px', 'important');
+      box.style.setProperty('width', r.width + 'px', 'important');
+      box.style.setProperty('height', r.height + 'px', 'important');
+      box.style.setProperty('z-index', '25', 'important');
+      fe.style.setProperty('height', r.height + 'px', 'important');
+      fe.style.setProperty('width', r.width + 'px', 'important');
+    }}
+  }}catch(e){{}}
+}}
+
+renderChart();
+syncSlot();
+try{{
+  window.parent.addEventListener('resize', syncSlot);
+  window.parent.addEventListener('scroll', syncSlot, true);
+  const sEl = window.parent.document.getElementById('evol-slot');
+  if(sEl && window.parent.ResizeObserver) new window.parent.ResizeObserver(syncSlot).observe(sEl);
+}}catch(e){{}}
+setTimeout(syncSlot, 120);
+setTimeout(syncSlot, 450);
+</script></body></html>"""
+
+# ---------- CARD PLANO VS CARREGADO HOJE (PCP | PCE — FILEIRA 2, CENTRO) ----------
+saldo_prod_hoje = forcar_par(max(0.0, prev_prod - prod_hoje_calc))
+ms_blocos_pcp = ""
+for m_id in ["MS1", "MS2"]:
+    q_m = dados_maquinas.get(m_id, {})
+    v_m = viradas_info.get(m_id, {})
+    mat_m = q_m.get("material") or v_m.get("mat_ativo") or "--"
+    real_m = q_m.get("producao", 0) or v_m.get("prod_real", 0)
+    meta_m = v_m.get("meta_lote", 0)
+    saldo_m = v_m.get("saldo_rest", 0)
+    pct_m = min(100.0, max(0.0, (real_m / meta_m * 100.0))) if meta_m > 0 else pct_prod
+    prox_m = v_m.get("prox_mat", "--")
+    vir_m = v_m.get("prev_virada", "--")
+    cor_ms = "#38bdf8" if m_id == "MS1" else "#00D672"
+    ms_blocos_pcp += (
+        f'<div class="pcp-ms-box" style="border-left-color:{cor_ms};">'
+        f'<div class="pcp-ms-top">'
+        f'<span><b>⚙️ {m_id}</b> <span style="color:#FF9F1C;font-weight:800;">MAT {esc(mat_m)}</span></span>'
+        f'<b class="tnum" style="color:{cor_ms};">{fmt(real_m)} t <small style="color:#94a3b8;font-weight:600;">/ {fmt(meta_m) if meta_m > 0 else "--"} t</small></b>'
+        f'</div>'
+        f'<div class="bar" style="--c:{cor_ms};height:4px;margin:1px 0;"><div style="width:{pct_m:.0f}%"></div></div>'
+        f'<div class="pcp-ms-sub">'
+        f'<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Próx: <b style="color:#e2e8f0;">{esc(prox_m)}</b> • {esc(vir_m)}</span>'
+        f'<span class="tnum" style="white-space:nowrap;flex-shrink:0;">Saldo: <b style="color:#FFD600;">{fmt(saldo_m)} t</b></span>'
+        f'</div></div>'
     )
-    + '</div>'
+
+pcp_pce_card = (
+    f'<div class="pn" style="border-color:rgba(56,189,248,0.24);">'
+    f'<div class="pcp-wrap">'
+    f'<input type="radio" name="pcp_pce_grp" id="sw_pcp" checked>'
+    f'<input type="radio" name="pcp_pce_grp" id="sw_pce">'
+    f'<div class="pcp-hd">'
+    f'<div class="pcp-hd-t"><span>⚖️</span>Plano vs Carregado Hoje</div>'
+    f'<div class="pcp-sw"><label for="sw_pcp">PCP</label><label for="sw_pce">PCE</label></div>'
+    f'</div>'
+    f'<div class="pcp-pane pane-pcp">'
+    f'<div>'
+    f'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">'
+    f'<span class="big tnum" style="margin:0;">{fmt(prod_hoje_calc)} <span>/ {fmt(prev_prod)} t</span></span>'
+    f'<span class="tnum" style="color:#00FF7F;font-weight:800;font-size:.82rem;">{pct_prod:.0f}%</span>'
+    f'</div>'
+    f'<div class="bar" style="--c:#00D672;height:5px;margin:4px 0 3px 0;"><div style="width:{pct_prod:.0f}%"></div></div>'
+    f'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:.63rem;color:#94a3b8;font-weight:600;">'
+    f'<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Realizado vs Projeção 24h</span><span class="tnum" style="white-space:nowrap;flex-shrink:0;">Saldo: <b style="color:#FFD600;">{fmt(saldo_prod_hoje)} t</b></span></div>'
+    f'</div>'
+    f'{ms_blocos_pcp}'
+    f'</div>'
+    f'<div class="pcp-pane pane-pce">'
+    f'<div class="pce-dev-box">'
+    f'<div style="font-size:1.7rem;line-height:1;">🚧</div>'
+    f'<div class="pce-dev-badge">🚧 EM DESENVOLVIMENTO</div>'
+    f'<div style="color:#cbd5e1;font-size:.74rem;font-weight:600;max-width:260px;line-height:1.4;">'
+    f'A grade detalhada de Programação de Expedição (<b style="color:#38bdf8;">PCE</b>) está em fase de integração com o servidor.'
+    f'</div></div></div>'
+    f'</div></div>'
 )
 
-# ---------- INDICADORES PRINCIPAIS (4 MINI-CARDS ESTRUTURADOS 2x2) ----------
-ind_html = (
-    '<div class="ind-grid">'
-    + ind_card("🏭", "Meta Produção", pct_prod, "#38bdf8", f"{fmt(prod_hoje_calc)} / {fmt(prev_prod)} t")
-    + ind_card("🚚", "Meta Expedição", pct_prog, "#00D672", f"{fmt(vol_hoje)} / {fmt(prev_carr)} t")
-    + ind_card("🚜", "Disponib. Equip.", disp_frota, "#a78bfa", f"{total_online} / {total_frota} equip.")
-    + ind_card("🩺", "Conform. Bafômetro", conf_baf, cor_baf, f"{aprov_baf_total} / {total_baf} aprov.")
-    + '</div>'
+# ---------- CARD E MODAL PLANO VS CARREGADO MÊS (FILEIRA 2, DIREITA + #md-mes) ----------
+m_prod_cur = mes_atual_fech["prod"] if mes_atual_fech else prod_hoje_calc
+m_exp_cur = mes_atual_fech["exp"] if mes_atual_fech else vol_hoje
+m_dif_cur = m_exp_cur - m_prod_cur
+m_max_cur = max(m_prod_cur, m_exp_cur, 1)
+m_cor_dif = "#00D672" if m_dif_cur >= 0 else "#FF9F1C"
+m_sinal_dif = "+" if m_dif_cur > 0 else ("-" if m_dif_cur < 0 else "")
+
+meta_turnos_mes = sum(t["meta"] for t in turnos_mes_atual)
+real_turnos_mes = sum(t["real"] for t in turnos_mes_atual)
+ader_turnos_mes = (real_turnos_mes / meta_turnos_mes * 100.0) if meta_turnos_mes > 0 else 0.0
+
+mes_card_corpo = (
+    f'<div class="spread-rows" style="gap:5px;">'
+    f'<div class="mes-bar-row">'
+    f'<div class="mes-bar-top"><span style="color:#00D672;">🏭 Produção ({lbl_mes_atual})</span><b class="tnum" style="color:#fff;">{fmt(m_prod_cur)} t</b></div>'
+    f'<div class="bar" style="--c:#00D672;height:5px;margin:0;"><div style="width:{m_prod_cur/m_max_cur*100:.1f}%"></div></div>'
+    f'</div>'
+    f'<div class="mes-bar-row">'
+    f'<div class="mes-bar-top"><span style="color:#38bdf8;">🚚 Expedição ({lbl_mes_atual})</span><b class="tnum" style="color:#fff;">{fmt(m_exp_cur)} t</b></div>'
+    f'<div class="bar" style="--c:#38bdf8;height:5px;margin:0;"><div style="width:{m_exp_cur/m_max_cur*100:.1f}%"></div></div>'
+    f'</div>'
+    f'<div class="row"><span>⚖️ Saldo Mês (Exp−Prod)</span><b style="color:{m_cor_dif};">{m_sinal_dif}{fmt(abs(m_dif_cur))} t</b></div>'
+    f'<div class="row"><span>🎯 Meta Ter–Sáb (31/12)</span><b style="color:#FFD600;">{fmt(meta_ter_sab)} t/d</b></div>'
+    f'<div class="row"><span>⏱️ Aderência Turnos</span><b style="color:#00FF7F;">{ader_turnos_mes:.1f}% ({len(turnos_mes_atual)} turnos)</b></div>'
+    f'</div>'
+)
+mes_tile = tile("md-mes", f"Plano vs Carregado Mês", "📈", mes_card_corpo, "rgba(0, 214, 114, 0.24)", extra_hd=f'<small style="margin-left:auto;">{lbl_mes_atual}</small>')
+
+# Modal #md-mes (Detalhamento por Turno — Consolidado_Turnos)
+por_letra = {lt: {"meta": 0, "real": 0, "carretas": 0, "qtd": 0} for lt in ["A", "B", "C", "D"]}
+por_janela = {"00h - 08h": {"meta": 0, "real": 0, "qtd": 0}, "08h - 16h": {"meta": 0, "real": 0, "qtd": 0}, "16h - 00h": {"meta": 0, "real": 0, "qtd": 0}}
+for t in turnos_mes_atual:
+    if t["letra"] in por_letra:
+        por_letra[t["letra"]]["meta"] += t["meta"]
+        por_letra[t["letra"]]["real"] += t["real"]
+        por_letra[t["letra"]]["carretas"] += t["carretas"]
+        por_letra[t["letra"]]["qtd"] += 1
+    jn = t["janela"]
+    j_key = "00h - 08h" if "00" in jn[:4] else ("08h - 16h" if "08" in jn[:4] else "16h - 00h")
+    por_janela[j_key]["meta"] += t["meta"]
+    por_janela[j_key]["real"] += t["real"]
+    por_janela[j_key]["qtd"] += 1
+
+cards_letra_mes = ""
+for lt in ["A", "B", "C", "D"]:
+    d_l = por_letra[lt]
+    ad_l = (d_l["real"] / d_l["meta"] * 100.0) if d_l["meta"] > 0 else 0.0
+    c_l = "#00D672" if ad_l >= 95 else ("#FFD600" if ad_l >= 75 else ("#E74C3C" if d_l["meta"] > 0 else "#64748b"))
+    cards_letra_mes += (
+        f'<div class="mini" style="text-align:left;border-top:2px solid {c_l};">'
+        f'<div style="display:flex;justify-content:space-between;align-items:center;">'
+        f'<span class="a" style="color:#fff;">TURNO {lt}</span>'
+        f'<span class="tnum" style="color:{c_l};font-weight:800;font-size:.78rem;">{ad_l:.1f}%</span></div>'
+        f'<div class="b tnum" style="font-size:1.08rem;">{fmt(d_l["real"])} <small style="font-size:.66rem;color:#94a3b8;">/ {fmt(d_l["meta"])} t</small></div>'
+        f'<div class="bar" style="--c:{c_l};height:4px;margin:4px 0;"><div style="width:{min(100, ad_l):.0f}%"></div></div>'
+        f'<div style="font-size:.61rem;color:#94a3b8;display:flex;justify-content:space-between;"><span>{d_l["qtd"]} turnos</span><span>🚛 {d_l["carretas"]} carr.</span></div>'
+        f'</div>'
+    )
+
+cards_jan_mes = ""
+for jn, dj in por_janela.items():
+    ad_j = (dj["real"] / dj["meta"] * 100.0) if dj["meta"] > 0 else 0.0
+    c_j = "#00D672" if ad_j >= 95 else ("#FFD600" if ad_j >= 75 else "#38bdf8")
+    cards_jan_mes += (
+        f'<div class="mini" style="text-align:left;border-left:3px solid {c_j};">'
+        f'<div style="display:flex;justify-content:space-between;"><span class="a">{jn}</span><b class="tnum" style="color:{c_j};font-size:.75rem;">{ad_j:.1f}%</b></div>'
+        f'<div class="b tnum" style="font-size:1rem;">{fmt(dj["real"])} <small style="font-size:.64rem;color:#94a3b8;">/ {fmt(dj["meta"])} t</small></div>'
+        f'</div>'
+    )
+
+linhas_hist_turnos = "".join(
+    f'<tr>'
+    f'<td class="mono">{esc(t["data"])}</td>'
+    f'<td><b style="color:#00FF7F;">Turno {esc(t["letra"])}</b></td>'
+    f'<td class="mono" style="color:#94a3b8;font-size:.7rem;">{esc(t["janela"])}</td>'
+    f'<td style="color:#38bdf8;">{fmt(t["meta"])} t</td>'
+    f'<td style="color:#fff;font-weight:800;">{fmt(t["real"])} t</td>'
+    f'<td style="color:{"#00D672" if t["aderencia"]>=95 else ("#FFD600" if t["aderencia"]>=75 else "#E74C3C")};font-weight:800;">{t["aderencia"]:.1f}%</td>'
+    f'<td>{t["carretas"]}</td>'
+    f'<td style="text-align:left;font-size:.68rem;color:#cbd5e1;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{esc(t["causa"])}</td>'
+    f'</tr>'
+    for t in reversed(turnos_mes_atual)
+) or '<tr><td colspan="8" style="color:#64748b;text-align:center;">Aguardando registros em Consolidado_Turnos...</td></tr>'
+
+mes_modal_html = (
+    f'<div class="cols" style="margin-bottom:10px;">'
+    f'<div class="mini"><div class="a">Meta Turnos ({lbl_mes_atual})</div><div class="b">{fmt(meta_turnos_mes)} t</div></div>'
+    f'<div class="mini" style="border-color:rgba(56,189,248,0.4);"><div class="a" style="color:#38bdf8;">Realizado Turnos</div><div class="b" style="color:#38bdf8;">{fmt(real_turnos_mes)} t</div></div>'
+    f'<div class="mini" style="border-color:rgba(0,214,114,0.4);"><div class="a" style="color:#00D672;">Aderência Média</div><div class="b" style="color:#00D672;">{ader_turnos_mes:.1f}%</div></div>'
+    f'<div class="mini" style="border-color:{m_cor_dif};"><div class="a" style="color:{m_cor_dif};">Saldo Mês (Exp−Prod)</div><div class="b" style="color:{m_cor_dif};">{m_sinal_dif}{fmt(abs(m_dif_cur))} t</div></div>'
+    f'</div>'
+    f'<div class="sec-lbl" style="border-color:#00D672;margin-top:2px;"><span>👥 Desempenho por Letra de Turno (A / B / C / D)</span><a href="#md-ano" style="color:#38bdf8;font-size:.66rem;text-decoration:none;font-weight:800;">📈 Abrir Relatório Anual ↗</a></div>'
+    f'<div class="cols" style="margin-bottom:9px;">{cards_letra_mes}</div>'
+    f'<div class="sec-lbl" style="border-color:#38bdf8;"><span>🕒 Consolidado por Janela Operacional</span></div>'
+    f'<div class="cols" style="margin-bottom:9px;">{cards_jan_mes}</div>'
+    f'<div class="sec-lbl" style="border-color:#FFD600;"><span>📋 Registro de Turnos ({lbl_mes_atual})</span><span style="color:#94a3b8;font-size:.64rem;">{len(turnos_mes_atual)} turnos</span></div>'
+    f'<div class="scroll" style="max-height:30vh;"><table class="tb"><tr><th>Data</th><th>Turno</th><th>Janela</th><th>Meta</th><th>Realizado</th><th>Ader.</th><th>Carr.</th><th style="text-align:left;">Causa Raiz / Status</th></tr>{linhas_hist_turnos}</table></div>'
 )
 
-# ---------- CARD E MODAL PREVENTIVA & INSPEÇÃO (4º CARD DA .r4 + MODAL #md-prev) ----------
+# ---------- CARD E MODAL PREVENTIVA & INSPEÇÃO (#md-prev — MANUTENÇÃO) ----------
 top_crit_prev = sorted(
     [e for e in lista_preventiva_inspecao if e["sev"] <= 3],
     key=lambda e: (e["sev"], 0 if e["ordem_tipo"] == 0 else 1, e["ordem_tipo"], e["foco_saldo"], e["tag"])
 )[:4]
 
-if top_crit_prev:
-    linhas_card_prev = '<div class="spread-rows">' + "".join(
-        f'<div class="prev-row">'
-        f'<span class="prev-tag">{esc(e["tag"])}</span>'
+linhas_card_prev = (
+    '<div class="spread-rows">' + "".join(
+        f'<div class="prev-row"><span class="prev-tag">{esc(e["tag"])}</span>'
         f'<span class="prev-hm">{esc(e["horim"])} / {esc(e["foco_meta"])}</span>'
-        f'<span class="prev-badge" style="color:{e["foco_cor"]};background:{e["foco_bg"]};">{esc(e["foco_tipo"])} {esc(e["foco_st"])}</span>'
-        f'</div>'
+        f'<span class="prev-badge" style="color:{e["foco_cor"]};background:{e["foco_bg"]};">{esc(e["foco_tipo"])} {esc(e["foco_st"])}</span></div>'
         for e in top_crit_prev
     ) + '</div>'
-else:
-    linhas_card_prev = '<div style="color:#64748b;font-size:.74rem;margin:auto 0;">Sem leituras de preventiva/inspeção.</div>'
+) if top_crit_prev else '<div style="color:#64748b;font-size:.74rem;margin:auto 0;">Sem leituras de preventiva/inspeção.</div>'
 
 prev_card_corpo = (
     f'<div class="prev-kpi-strip">'
     f'<div class="prev-kpi-box" style="--c:#E74C3C;"><span>Crít.</span><b class="prev-cnt">{qtd_prev_crit}</b></div>'
     f'<div class="prev-kpi-box" style="--c:#FFD600;"><span>Atenç.</span><b class="prev-cnt">{qtd_prev_atenc}</b></div>'
     f'<div class="prev-kpi-box" style="--c:#00D672;"><span>Em Dia</span><b class="prev-cnt">{qtd_prev_emdia}</b></div>'
-    f'</div>'
-    f'{linhas_card_prev}'
+    f'</div>{linhas_card_prev}'
 )
 
 
@@ -1676,30 +1870,18 @@ def _tabela_manut_modal(itens, modo="prev"):
         sev_v = e["sev_prev"] if modo == "prev" else e["sev_insp"]
         row_bg = "background:rgba(231,76,60,0.06);" if sev_v <= 1 else ("background:rgba(255,214,0,0.04);" if sev_v == 2 else "")
         linhas += (
-            f'<tr style="{row_bg}">'
-            f'<td><b class="mono">{esc(e["tag"])}</b></td>'
+            f'<tr style="{row_bg}"><td><b class="mono">{esc(e["tag"])}</b></td>'
             f'<td style="color:#94a3b8;font-size:.72rem;">{esc(e["tipo"])}</td>'
             f'<td class="mono" style="color:#38bdf8;">{esc(e["horim"])}</td>'
             f'<td class="mono" style="color:#cbd5e1;">{esc(meta_v)}</td>'
             f'<td style="color:{cor_v};font-weight:700;">{esc(alerta_v)}</td>'
-            f'<td><span class="prev-badge" style="color:{cor_v};background:{bg_v};">{esc(st_v)}</span></td>'
-            f'</tr>'
+            f'<td><span class="prev-badge" style="color:{cor_v};background:{bg_v};">{esc(st_v)}</span></td></tr>'
         )
-    return (
-        f'<div class="scroll" style="max-height:50vh;">'
-        f'<table class="tb"><tr><th>TAG</th><th>Tipo</th><th>Horím. Atual</th><th>{h_meta}</th><th>Alerta</th><th>Status</th></tr>'
-        f'{linhas}</table></div>'
-    )
+    return f'<div class="scroll" style="max-height:50vh;"><table class="tb"><tr><th>TAG</th><th>Tipo</th><th>Horím. Atual</th><th>{h_meta}</th><th>Alerta</th><th>Status</th></tr>{linhas}</table></div>'
 
 
-ord_prev_tab = sorted(
-    lista_preventiva_inspecao,
-    key=lambda e: (e["sev_prev"], 0 if e["ordem_tipo"] == 0 else 1, e["ordem_tipo"], e["saldo_prev_num"], e["tag"])
-)
-ord_insp_tab = sorted(
-    lista_preventiva_inspecao,
-    key=lambda e: (e["sev_insp"], 0 if e["ordem_tipo"] == 0 else 1, e["ordem_tipo"], e["saldo_insp_num"], e["tag"])
-)
+ord_prev_tab = sorted(lista_preventiva_inspecao, key=lambda e: (e["sev_prev"], 0 if e["ordem_tipo"] == 0 else 1, e["ordem_tipo"], e["saldo_prev_num"], e["tag"]))
+ord_insp_tab = sorted(lista_preventiva_inspecao, key=lambda e: (e["sev_insp"], 0 if e["ordem_tipo"] == 0 else 1, e["ordem_tipo"], e["saldo_insp_num"], e["tag"]))
 qtd_alertas_prev_tab = sum(1 for e in lista_preventiva_inspecao if e["sev_prev"] <= 2)
 qtd_alertas_insp_tab = sum(1 for e in lista_preventiva_inspecao if e["sev_insp"] <= 2)
 
@@ -1710,184 +1892,176 @@ prev_modal_html = (
     f'<div class="mini" style="border-color:rgba(0,214,114,0.45);"><div class="a" style="color:#00D672;">Em Dia</div><div class="b" style="color:#00D672;">{qtd_prev_emdia}</div></div>'
     f'<div class="mini"><div class="a">Monitorados</div><div class="b">{len(lista_preventiva_inspecao)}</div></div>'
     f'</div>'
-    f'<div class="css-tabs">'
-    f'<input type="radio" name="tab_prev_grp" id="tab_prev_1" checked>'
-    f'<input type="radio" name="tab_prev_grp" id="tab_prev_2">'
-    f'<div class="tab-bar">'
-    f'<label class="tab-btn" for="tab_prev_1">🛠️ Preventiva ({qtd_alertas_prev_tab} alertas)</label>'
-    f'<label class="tab-btn" for="tab_prev_2">📋 Inspeção ({qtd_alertas_insp_tab} alertas)</label>'
+    f'<div class="css-tabs"><input type="radio" name="tab_prev_grp" id="tab_prev_1" checked><input type="radio" name="tab_prev_grp" id="tab_prev_2">'
+    f'<div class="tab-bar"><label class="tab-btn" for="tab_prev_1">🛠️ Preventiva ({qtd_alertas_prev_tab} alertas)</label>'
+    f'<label class="tab-btn" for="tab_prev_2">📋 Inspeção ({qtd_alertas_insp_tab} alertas)</label></div>'
+    f'<div class="tab-panes"><div class="tab-pane pane-1">{_tabela_manut_modal(ord_prev_tab, "prev")}</div>'
+    f'<div class="tab-pane pane-2">{_tabela_manut_modal(ord_insp_tab, "insp")}</div></div></div>'
+)
+
+# ---------- CARD E MODAL CONSUMO DE GLP (#md-glp — MANUTENÇÃO) ----------
+g_t00, g_t08, g_t16 = glp_atual["t00"], glp_atual["t08"], glp_atual["t16"]
+g_tot_t = max(g_t00 + g_t08 + g_t16, 1.0)
+
+glp_card_corpo = (
+    f'<div class="big tnum">{fmt(glp_atual["kg"], 1)} <span>kg • {fmt(glp_atual["litros"], 0)} L</span></div>'
+    f'<div style="font-size:.63rem;color:#94a3b8;font-weight:600;margin-bottom:4px;">🚜 {len(maqs_glp)} empilhadeiras • {tot_abast_glp} abastecimentos ({esc(glp_atual["mes"])})</div>'
+    f'<div class="spread-rows">'
+    f'<div class="row"><span>🌙 00h - 08h</span><b style="color:#38bdf8;">{fmt(g_t00, 1)} kg <small style="color:#94a3b8;font-weight:600;">({g_t00/g_tot_t*100:.0f}%)</small></b></div>'
+    f'<div class="row"><span>☀️ 08h - 16h</span><b style="color:#00D672;">{fmt(g_t08, 1)} kg <small style="color:#94a3b8;font-weight:600;">({g_t08/g_tot_t*100:.0f}%)</small></b></div>'
+    f'<div class="row"><span>🌆 16h - 00h</span><b style="color:#FF9F1C;">{fmt(g_t16, 1)} kg <small style="color:#94a3b8;font-weight:600;">({g_t16/g_tot_t*100:.0f}%)</small></b></div>'
     f'</div>'
-    f'<div class="tab-panes">'
-    f'<div class="tab-pane pane-1">{_tabela_manut_modal(ord_prev_tab, "prev")}</div>'
-    f'<div class="tab-pane pane-2">{_tabela_manut_modal(ord_insp_tab, "insp")}</div>'
+)
+
+# Modal #md-glp (2 colunas: Esquerda Mensal + Turnos | Direita Ranking Empilhadeiras)
+max_glp_mes = max([m["kg"] for m in meses_glp] + [1.0])
+glp_meses_bars = "".join(
+    f'<div class="ano-m-row{" is-now" if m["is_atual"] else ""}">'
+    f'<div class="ano-m-lbl"><span>{esc(m["mes"])}</span>{"<span class=ano-now-tag>ATUAL</span>" if m["is_atual"] else ""}</div>'
+    f'<div class="ano-m-bars">'
+    f'<div class="ano-m-track"><div class="ano-m-rail"><div class="ano-m-fill" style="width:{min(100, m["kg"]/max_glp_mes*100):.1f}%;background:#FF9F1C;"></div></div><span class="ano-m-num" style="color:#FF9F1C;">{fmt(m["kg"], 1)} kg</span></div>'
+    f'<div style="display:flex;justify-content:space-between;font-size:.6rem;color:#94a3b8;font-family:JetBrains Mono,monospace;">'
+    f'<span>{fmt(m["litros"], 0)} L</span><span>00h:{fmt(m["t00"],0)} | 08h:{fmt(m["t08"],0)} | 16h:{fmt(m["t16"],0)}</span></div>'
+    f'</div></div>'
+    for m in meses_glp
+) or '<div class="dest-empty-bar"><span>Sem histórico mensal em Consolidado_GLP.</span></div>'
+
+glp_turnos_bars = (
+    f'<div class="ano-bar-list" style="margin-top:6px;">'
+    + "".join(
+        f'<div class="ano-m-row"><div class="ano-m-lbl"><span>{lbl_t}</span></div>'
+        f'<div class="ano-m-track"><div class="ano-m-rail" style="height:8px;"><div class="ano-m-fill" style="width:{val_t/g_tot_t*100:.1f}%;background:{cor_t};"></div></div>'
+        f'<span class="ano-m-num" style="color:{cor_t};">{fmt(val_t, 1)} kg</span></div></div>'
+        for lbl_t, val_t, cor_t in [("00h - 08h", g_t00, "#38bdf8"), ("08h - 16h", g_t08, "#00D672"), ("16h - 00h", g_t16, "#FF9F1C")]
+    )
+    + '</div>'
+)
+
+max_glp_maq = max([m["kg"] for m in maqs_glp] + [1.0])
+linhas_rank_glp = "".join(
+    f'<tr>'
+    f'<td><b class="mono">{esc(m["tag"])}</b>'
+    f'<div class="bar" style="--c:#FF9F1C;height:4px;margin-top:3px;"><div style="width:{min(100, m["kg"]/max_glp_maq*100):.1f}%"></div></div></td>'
+    f'<td style="color:#FF9F1C;font-weight:800;">{fmt(m["kg"], 1)} kg</td>'
+    f'<td style="color:#38bdf8;">{fmt(m["litros"], 1)} L</td>'
+    f'<td><span class="pill" style="background:rgba(255,159,28,0.18);color:#FFD600;">{m["abast"]}x</span></td>'
+    f'<td style="color:#00D672;font-weight:700;">{fmt(m["media"], 1)} kg</td>'
+    f'</tr>'
+    for m in maqs_glp
+) or '<tr><td colspan="5" style="color:#64748b;text-align:center;">Aguardando ranking em Consolidado_GLP...</td></tr>'
+
+glp_modal_html = (
+    f'<div class="cols" style="margin-bottom:10px;">'
+    f'<div class="mini" style="border-color:rgba(255,159,28,0.45);"><div class="a" style="color:#FF9F1C;">Consumo Mês (KG)</div><div class="b" style="color:#FF9F1C;">{fmt(glp_atual["kg"], 1)} kg</div></div>'
+    f'<div class="mini" style="border-color:rgba(56,189,248,0.45);"><div class="a" style="color:#38bdf8;">Consumo Mês (Litros)</div><div class="b" style="color:#38bdf8;">{fmt(glp_atual["litros"], 1)} L</div></div>'
+    f'<div class="mini" style="border-color:rgba(255,214,0,0.45);"><div class="a" style="color:#FFD600;">Abastecimentos (Mês)</div><div class="b" style="color:#FFD600;">{tot_abast_glp}</div></div>'
+    f'<div class="mini" style="border-color:rgba(0,214,114,0.45);"><div class="a" style="color:#00D672;">Média / Ciclo</div><div class="b" style="color:#00D672;">{fmt(media_geral_glp, 1)} kg</div></div>'
+    f'</div>'
+    f'<div class="glp-split">'
+    f'<div class="ano-card">'
+    f'<div class="sec-lbl" style="border-color:#FF9F1C;margin-top:0;"><span>📊 Histórico Mensal (KG / L)</span></div>'
+    f'<div class="ano-bar-list">{glp_meses_bars}</div>'
+    f'<div class="sec-lbl" style="border-color:#38bdf8;margin-top:10px;"><span>🕒 Distribuição por Turno ({esc(glp_atual["mes"])})</span></div>'
+    f'{glp_turnos_bars}'
+    f'</div>'
+    f'<div class="ano-card">'
+    f'<div class="sec-lbl" style="border-color:#00D672;margin-top:0;"><span>🚜 Ranking por Empilhadeira ({len(maqs_glp)})</span><span style="color:#94a3b8;font-size:.63rem;">Mês Atual</span></div>'
+    f'<div class="scroll" style="max-height:52vh;"><table class="tb"><tr><th>Empilhadeira</th><th>Total (KG)</th><th>Litros</th><th>Abast.</th><th>Média/Ciclo</th></tr>{linhas_rank_glp}</table></div>'
     f'</div></div>'
 )
 
-# ---------- MODAL PÁTIO DA FÁBRICA (DESTINOS DIRETAMENTE VISÍVEIS) ----------
+# ---------- MODAL PÁTIO DA FÁBRICA ----------
 patio_html = ""
 for tit, chv, _, _, cor, ico in mapa_status_colunas:
-    lst = destinos_por_status.get(chv, [])
-    d = dados_patio[chv]
+    lst, d = destinos_por_status.get(chv, []), dados_patio[chv]
     if lst:
-        linhas = "".join(
-            f'<tr><td><b>{esc(i["destino"])}</b></td>'
-            f'<td style="color:{cor};font-weight:800;">{i["veic"]}</td>'
-            f'<td style="text-align:right;font-weight:700;">{fmt(i["ton"])} t</td></tr>'
-            for i in lst
-        )
-        corpo_dest_etapa = (
-            f'<details open style="margin-top:5px;">'
-            f'<summary style="color:{cor};font-size:.67rem;font-weight:700;cursor:pointer;">Destinos ativos ({len(lst)})</summary>'
-            f'<table class="tb" style="margin-top:4px;"><tr><th>Destino</th><th>Veíc.</th><th style="text-align:right;">Volume</th></tr>{linhas}</table>'
-            f'</details>'
-        )
+        linhas = "".join(f'<tr><td><b>{esc(i["destino"])}</b></td><td style="color:{cor};font-weight:800;">{i["veic"]}</td><td style="text-align:right;font-weight:700;">{fmt(i["ton"])} t</td></tr>' for i in lst)
+        corpo_dest_etapa = f'<details open style="margin-top:5px;"><summary style="color:{cor};font-size:.67rem;font-weight:700;cursor:pointer;">Destinos ativos ({len(lst)})</summary><table class="tb" style="margin-top:4px;"><tr><th>Destino</th><th>Veíc.</th><th style="text-align:right;">Volume</th></tr>{linhas}</table></details>'
     else:
         corpo_dest_etapa = '<div style="color:#64748b;font-size:.7rem;margin-top:3px;">Nenhum veículo nesta etapa no momento.</div>'
-
     patio_html += (
         f'<div style="border:1px solid rgba(148,163,184,0.16);border-left:4px solid {cor};border-radius:10px;padding:8px 12px;margin-bottom:8px;background:#060b14;">'
-        f'<div style="display:flex;justify-content:space-between;align-items:center;">'
-        f'<b style="color:#f1f5f9;text-transform:uppercase;font-size:.78rem;">{ico} {tit}</b>'
+        f'<div style="display:flex;justify-content:space-between;align-items:center;"><b style="color:#f1f5f9;text-transform:uppercase;font-size:.78rem;">{ico} {tit}</b>'
         f'<span class="tnum" style="color:#fff;font-weight:800;font-size:1.02rem;">{d["veiculos"]} <small style="color:#94a3b8;font-weight:600;font-size:.72rem;">veíc. • {fmt(d["peso"])} t</small></span></div>'
         f'{corpo_dest_etapa}</div>'
     )
-
 txt_pat = f"Base {hora_att_patio.split(' ')[1][:5]}" if hora_att_patio and " " in hora_att_patio else ""
-patio_resumo = (
-    f'<div class="prod-top-bar">'
-    f'<div class="prod-stat"><span class="ps-l">🚛 Veículos Físicos</span><span class="ps-v">{total_veiculos_fisicos}</span></div>'
-    f'<div class="prod-stat"><span class="ps-l">⚖️ Carga Disponível</span><span class="ps-v" style="color:#38a9ff;">{fmt(vol_patio_disponivel)} t</span></div>'
-    f'</div>'
-)
+patio_resumo = f'<div class="prod-top-bar"><div class="prod-stat"><span class="ps-l">🚛 Veículos Físicos</span><span class="ps-v">{total_veiculos_fisicos}</span></div><div class="prod-stat"><span class="ps-l">⚖️ Carga Disponível</span><span class="ps-v" style="color:#38a9ff;">{fmt(vol_patio_disponivel)} t</span></div></div>'
 
 
-# ---------- MODAL PRODUÇÃO DE CELULOSE (MS1 / MS2 + STATUS Mobile_Linhas INTEGRADO) ----------
+# ---------- MODAL PRODUÇÃO DE CELULOSE ----------
 def info_conformidade_lab(cor_hex):
-    if cor_hex == "#00D672":
-        return "CONFORME", "rgba(0, 214, 114, 0.16)", "#00FF7F", 100
-    if cor_hex == "#FFD600":
-        return "ATENÇÃO", "rgba(255, 214, 0, 0.16)", "#FFD600", 65
-    if cor_hex == "#E74C3C":
-        return "DESVIO", "rgba(231, 76, 60, 0.18)", "#ff8080", 35
+    if cor_hex == "#00D672": return "CONFORME", "rgba(0, 214, 114, 0.16)", "#00FF7F", 100
+    if cor_hex == "#FFD600": return "ATENÇÃO", "rgba(255, 214, 0, 0.16)", "#FFD600", 65
+    if cor_hex == "#E74C3C": return "DESVIO", "rgba(231, 76, 60, 0.18)", "#ff8080", 35
     return "S/ LEITURA", "rgba(148, 163, 184, 0.14)", "#94a3b8", 0
 
 
 def lab_card_html(rotulo, valor_fmt, cor_k, faixa_txt):
     st_lbl, st_bg, st_fg, pct_b = info_conformidade_lab(cor_k)
     return (
-        f'<div class="lab-box" style="border-top:2px solid {cor_k};">'
-        f'<div class="lab-top"><span class="lab-nm">{rotulo}</span>'
+        f'<div class="lab-box" style="border-top:2px solid {cor_k};"><div class="lab-top"><span class="lab-nm">{rotulo}</span>'
         f'<span class="lab-st" style="background:{st_bg};color:{st_fg};">{st_lbl}</span></div>'
         f'<div class="lab-val" style="color:{cor_k};">{valor_fmt}</div>'
         f'<div class="bar" style="--c:{cor_k};height:3px;margin-top:2px;"><div style="width:{pct_b}%"></div></div>'
-        f'<div class="lab-ref">{faixa_txt}</div>'
-        f'</div>'
+        f'<div class="lab-ref">{faixa_txt}</div></div>'
     )
 
 
 def pill_linha_modal(letra_id: str, ton_val: float):
     info_l = status_linhas[letra_id]
     ton_show = ton_val if ton_val > 0 else info_l["ton"]
-    return (
-        f'<span class="maq-line-pill" style="border-color:{info_l["cor"]};">'
-        f'<span class="dot" style="background:{info_l["cor"]};width:7px;height:7px;"></span>'
-        f'<b>Linha {letra_id}</b>'
-        f'<span style="color:{info_l["cor"]};font-weight:800;font-size:.63rem;">{info_l["status"]}</span>'
-        f'<b class="tnum" style="color:#38bdf8;">{fmt(ton_show)} t</b>'
-        f'</span>'
-    )
+    return f'<span class="maq-line-pill" style="border-color:{info_l["cor"]};"><span class="dot" style="background:{info_l["cor"]};width:7px;height:7px;"></span><b>Linha {letra_id}</b><span style="color:{info_l["cor"]};font-weight:800;font-size:.63rem;">{info_l["status"]}</span><b class="tnum" style="color:#38bdf8;">{fmt(ton_show)} t</b></span>'
 
 
-prod_resumo = (
-    f'<div class="prod-top-bar">'
-    f'<div class="prod-stat"><span class="ps-l">🏭 Produção Total</span>'
-    f'<span class="ps-v">{fmt(prod_hoje_calc)} t <small style="font-size:.72rem;color:#38bdf8;font-weight:700;">({pct_prod:.0f}%)</small></span></div>'
-    f'<div class="prod-stat"><span class="ps-l">🎯 Prev. Fechamento</span>'
-    f'<span class="ps-v" style="color:#FFD600;">{fmt(prev_prod)} t</span></div>'
-    f'</div>'
-)
+prod_resumo = f'<div class="prod-top-bar"><div class="prod-stat"><span class="ps-l">🏭 Produção Total</span><span class="ps-v">{fmt(prod_hoje_calc)} t <small style="font-size:.72rem;color:#38bdf8;font-weight:700;">({pct_prod:.0f}%)</small></span></div><div class="prod-stat"><span class="ps-l">🎯 Prev. Fechamento</span><span class="ps-v" style="color:#FFD600;">{fmt(prev_prod)} t</span></div></div>'
 
 prod_html = ""
 for maq in ["MS1", "MS2"]:
     q = dados_maquinas.get(maq, {})
     l1_id, l2_id = ("A", "B") if maq == "MS1" else ("C", "D")
     if not q:
-        prod_html += (
-            f'<div class="maq-card">'
-            f'<div class="maq-hd"><b style="color:#fff;">⚙️ {maq}</b>'
-            f'<div class="maq-lines">{pill_linha_modal(l1_id, 0)}{pill_linha_modal(l2_id, 0)}</div></div>'
-            f'<div style="color:#94a3b8;font-size:.76rem;">Aguardando leituras laboratoriais da {maq}...</div></div>'
-        )
+        prod_html += f'<div class="maq-card"><div class="maq-hd"><b style="color:#fff;">⚙️ {maq}</b><div class="maq-lines">{pill_linha_modal(l1_id, 0)}{pill_linha_modal(l2_id, 0)}</div></div><div style="color:#94a3b8;font-size:.76rem;">Aguardando leituras laboratoriais da {maq}...</div></div>'
         continue
     t = q["qualidade_tipo"]
     cor_m = "#E74C3C" if t in ["OS", "BQ"] else ("#FFD600" if t == "SQ" else "#00D672")
     iv = viradas_info.get(maq, {})
-    c_alv = classificar_kpi(q["alvura"], "alvura")
-    c_suj = classificar_kpi(q["sujidade"], "sujidade")
-    c_vis = classificar_kpi(q["viscosidade"], "viscosidade")
-    c_ph = classificar_kpi(q["ph"], "ph")
-
     prod_html += (
-        f'<div class="maq-card" style="border-left:4px solid {cor_m};">'
-        f'<div class="maq-hd">'
-        f'<div style="display:flex;align-items:center;gap:8px;">'
-        f'<b style="color:#fff;font-size:.96rem;">⚙️ {maq}</b>'
+        f'<div class="maq-card" style="border-left:4px solid {cor_m};"><div class="maq-hd">'
+        f'<div style="display:flex;align-items:center;gap:8px;"><b style="color:#fff;font-size:.96rem;">⚙️ {maq}</b>'
         f'<span style="background:rgba(255,159,28,0.14);border:1px solid rgba(255,159,28,0.4);color:#FF9F1C;font-weight:800;font-size:.72rem;padding:2px 8px;border-radius:6px;">📦 MAT: {esc(q["material"])}</span>'
-        f'{pill(t, cor_m)}'
-        f'<span class="maq-line-pill" style="border-color:rgba(0,214,114,0.35);">Total: <b class="tnum" style="color:#00D672;">{fmt(q["producao"])} t</b></span>'
-        f'</div>'
-        f'<div class="maq-lines">'
-        f'{pill_linha_modal(l1_id, q["l1"])}'
-        f'{pill_linha_modal(l2_id, q["l2"])}'
-        f'</div></div>'
+        f'{pill(t, cor_m)}<span class="maq-line-pill" style="border-color:rgba(0,214,114,0.35);">Total: <b class="tnum" style="color:#00D672;">{fmt(q["producao"])} t</b></span></div>'
+        f'<div class="maq-lines">{pill_linha_modal(l1_id, q["l1"])}{pill_linha_modal(l2_id, q["l2"])}</div></div>'
         f'<div class="lab-grid">'
-        + lab_card_html("ALVURA", f'{fmt(q["alvura"], 2)}%', c_alv, "Faixa ideal: ≥ 88,70%")
-        + lab_card_html("SUJIDADE", fmt(q["sujidade"], 2), c_suj, "Faixa ideal: ≤ 2,00")
-        + lab_card_html("VISCOSIDADE", fmt(q["viscosidade"]), c_vis, "Faixa ideal: ≥ 680")
-        + lab_card_html("pH", fmt(q["ph"], 1), c_ph, "Faixa ideal: 6,0 – 8,0")
-        + f'</div>'
-        f'<div class="maq-ft">'
-        f'<span>🔄 Próx. Mat: <b style="color:#f1f5f9;">{esc(iv.get("prox_mat", "--"))}</b></span>'
-        f'<span>⏱️ Prev. Virada: <b style="color:#cbd5e1;">{esc(iv.get("prev_virada", "--"))}</b></span>'
-        f'</div></div>'
+        + lab_card_html("ALVURA", f'{fmt(q["alvura"], 2)}%', classificar_kpi(q["alvura"], "alvura"), "Faixa ideal: ≥ 88,70%")
+        + lab_card_html("SUJIDADE", fmt(q["sujidade"], 2), classificar_kpi(q["sujidade"], "sujidade"), "Faixa ideal: ≤ 2,00")
+        + lab_card_html("VISCOSIDADE", fmt(q["viscosidade"]), classificar_kpi(q["viscosidade"], "viscosidade"), "Faixa ideal: ≥ 680")
+        + lab_card_html("pH", fmt(q["ph"], 1), classificar_kpi(q["ph"], "ph"), "Faixa ideal: 6,0 – 8,0")
+        + f'</div><div class="maq-ft"><span>🔄 Próx. Mat: <b style="color:#f1f5f9;">{esc(iv.get("prox_mat", "--"))}</b></span>'
+        f'<span>⏱️ Prev. Virada: <b style="color:#cbd5e1;">{esc(iv.get("prev_virada", "--"))}</b></span></div></div>'
     )
 
 
-# ---------- MODAL EXPEDIÇÃO REALIZADA (COM ABAS CSS: VISÃO GERAL vs PLANO ZLE) ----------
+# ---------- MODAL EXPEDIÇÃO REALIZADA ----------
 def cards_turno(tns, ativo=False):
     if not tns:
         return '<div class="dest-empty-bar"><span>Sem leituras de turno disponíveis.</span></div>'
     n_op = max(1, sum(1 for x in tns if x["s"] != "EM FOLGA"))
     soma_tns = sum(x["v"] for x in tns)
-    if ativo:
-        base_turno = (total_exp_meta / n_op) if total_exp_meta > 0 else ((prev_carr / n_op) if prev_carr > 0 else max(soma_tns, 1.0))
-    else:
-        base_turno = max(soma_tns, vol_ontem, 1.0)
-
+    base_turno = ((total_exp_meta / n_op) if total_exp_meta > 0 else ((prev_carr / n_op) if prev_carr > 0 else max(soma_tns, 1.0))) if ativo else max(soma_tns, vol_ontem, 1.0)
     h = ""
     for i, t in enumerate(tns):
         atv = ativo and ((agora_br.hour < 8 and i == 0) or (8 <= agora_br.hour < 16 and i == 1) or (agora_br.hour >= 16 and i == 2))
-        folga = (t["s"] == "EM FOLGA")
-        if folga:
+        if t["s"] == "EM FOLGA":
             pct_t, cor_bar, cor_val, rot_pct = 0.0, "#334155", "#E74C3C", "Escala em folga"
         else:
             pct_t = min(100.0, max(0.0, (t["v"] / base_turno) * 100.0)) if base_turno > 0 else 0.0
             cor_bar = "#00D672" if atv else ("#38bdf8" if t["v"] > 0 else "#334155")
             cor_val = "#00FF7F" if atv else ("#ffffff" if t["v"] > 0 else "#64748b")
             rot_pct = f"{pct_t:.0f}% da ref. turno" if ativo else f"{pct_t:.0f}% do total D-1"
-
-        cls_live = " is-live" if atv else ""
         badge = '<span class="badge-live">● EM ANDAMENTO</span>' if atv else f'<span class="shift-hr">{t["h"]}</span>'
         sub_hr = f'<span class="shift-hr">{t["h"]}</span>' if atv else '<span></span>'
-
-        h += (
-            f'<div class="shift-card{cls_live}">'
-            f'<div class="shift-top"><span class="shift-nm">{t["letra"]}</span>{badge}</div>'
-            f'<div class="shift-val" style="color:{cor_val};">{t["s"]}</div>'
-            f'<div class="bar" style="--c:{cor_bar};height:4px;margin-top:2px;"><div style="width:{pct_t:.0f}%"></div></div>'
-            f'<div class="shift-foot"><span>{rot_pct}</span>{sub_hr}</div>'
-            f'</div>'
-        )
+        h += f'<div class="shift-card{" is-live" if atv else ""}"><div class="shift-top"><span class="shift-nm">{t["letra"]}</span>{badge}</div><div class="shift-val" style="color:{cor_val};">{t["s"]}</div><div class="bar" style="--c:{cor_bar};height:4px;margin-top:2px;"><div style="width:{pct_t:.0f}%"></div></div><div class="shift-foot"><span>{rot_pct}</span>{sub_hr}</div></div>'
     return f'<div class="shift-grid">{h}</div>'
 
 
@@ -1898,14 +2072,11 @@ if balanco_destinos:
         nome = "MI / LATAM" if ("MI" in n or "LATAM" in n) else (f"{n.split('-')[0].strip()} - {n.split('-')[1].strip()}" if len(n.split('-')) >= 2 else n)
         sd = ("0", "#00D672") if d["saldo"] <= 0 and d["realizado"] > 0 else (fmt(d["saldo"]), "#FFD600")
         ca = "#00D672" if d["atingimento"] >= 100 else ("#38bdf8" if d["atingimento"] > 0 else "#64748b")
-        p_at = min(100.0, max(0.0, d["atingimento"]))
         rows_dest += (
-            f'<tr><td><b>{esc(nome)}</b></td>'
-            f'<td style="color:#38bdf8;">{fmt(d["meta"])} t</td>'
-            f'<td style="color:#00D672;font-weight:700;">{fmt(d["realizado"])} t</td>'
-            f'<td style="color:{sd[1]};">{sd[0]} t</td>'
+            f'<tr><td><b>{esc(nome)}</b></td><td style="color:#38bdf8;">{fmt(d["meta"])} t</td>'
+            f'<td style="color:#00D672;font-weight:700;">{fmt(d["realizado"])} t</td><td style="color:{sd[1]};">{sd[0]} t</td>'
             f'<td style="min-width:100px;"><div style="display:flex;align-items:center;gap:6px;justify-content:flex-end;">'
-            f'<div class="bar" style="--c:{ca};width:48px;height:4px;margin:0;"><div style="width:{p_at:.0f}%"></div></div>'
+            f'<div class="bar" style="--c:{ca};width:48px;height:4px;margin:0;"><div style="width:{min(100,max(0,d["atingimento"])):.0f}%"></div></div>'
             f'<span style="color:{ca};font-weight:700;">{d["atingimento"]:.0f}%</span></div></td></tr>'
         )
     tab_plano_zle_html = f'<div class="scroll" style="max-height:46vh;"><table class="tb"><tr><th>Destino</th><th>Plano</th><th>Carregado</th><th>Saldo</th><th style="text-align:right;">Ating.</th></tr>{rows_dest}</table></div>'
@@ -1913,45 +2084,31 @@ else:
     tab_plano_zle_html = '<div class="dest-empty-bar"><span>📋 Nenhum destino ativo no balanço ZLE no momento.</span></div>'
 
 aba_exp_turnos = (
-    f'<div class="exp-strip">'
-    f'<div class="exp-strip-top">'
-    f'<span>Progresso Diário: <b class="tnum" style="color:#fff;">{fmt(vol_hoje)} t</b> de <b class="tnum" style="color:#fff;">{fmt(prev_carr)} t</b> '
-    f'<b style="color:#00D672;">({pct_prog:.0f}%)</b></span>'
-    f'<span>Ontem (D-1): <b class="tnum" style="color:#38bdf8;">{fmt(vol_ontem)} t</b></span>'
-    f'</div>'
-    f'<div class="bar" style="--c:#00D672;height:6px;margin:0;"><div style="width:{pct_prog:.0f}%"></div></div>'
-    f'</div>'
+    f'<div class="exp-strip"><div class="exp-strip-top">'
+    f'<span>Progresso Diário: <b class="tnum" style="color:#fff;">{fmt(vol_hoje)} t</b> de <b class="tnum" style="color:#fff;">{fmt(prev_carr)} t</b> <b style="color:#00D672;">({pct_prog:.0f}%)</b></span>'
+    f'<span>Ontem (D-1): <b class="tnum" style="color:#38bdf8;">{fmt(vol_ontem)} t</b></span></div>'
+    f'<div class="bar" style="--c:#00D672;height:6px;margin:0;"><div style="width:{pct_prog:.0f}%"></div></div></div>'
     f'<div class="sec-lbl" style="border-color:#00D672;margin-top:4px;"><span>Turnos Hoje</span><span style="color:#00FF7F;font-size:.64rem;">Turno em Operação: {turno_op_letra}</span></div>'
     f'{cards_turno(tns_hoje, True)}'
     f'<div class="sec-lbl" style="border-color:#38bdf8;"><span>Turnos Ontem (D-1)</span><span class="tnum" style="color:#94a3b8;font-size:.65rem;">Total: {fmt(vol_ontem)} t</span></div>'
     f'{cards_turno(tns_ontem, False)}'
 )
-
 aba_exp_plano = (
     f'<div class="cols" style="margin-bottom:10px;">'
     f'<div class="mini"><div class="a">Plano Total</div><div class="b">{fmt(total_exp_meta)} t</div></div>'
     f'<div class="mini" style="border-color:rgba(56,189,248,0.4);"><div class="a" style="color:#38bdf8;">Carregado ZLE</div><div class="b" style="color:#38bdf8;">{fmt(total_exp_real)} t</div></div>'
-    f'<div class="mini" style="border-color:rgba(255,159,28,0.4);"><div class="a" style="color:#FF9F1C;">Saldo Pendente</div><div class="b" style="color:#FF9F1C;">{fmt(total_exp_falta)} t</div></div>'
-    f'</div>'
+    f'<div class="mini" style="border-color:rgba(255,159,28,0.4);"><div class="a" style="color:#FF9F1C;">Saldo Pendente</div><div class="b" style="color:#FF9F1C;">{fmt(total_exp_falta)} t</div></div></div>'
     f'{tab_plano_zle_html}'
 )
-
 exp_html = (
-    f'<div class="css-tabs">'
-    f'<input type="radio" name="tab_exp_grp" id="tab_exp_1" checked>'
-    f'<input type="radio" name="tab_exp_grp" id="tab_exp_2">'
-    f'<div class="tab-bar">'
-    f'<label class="tab-btn" for="tab_exp_1">📊 Visão Geral &amp; Turnos</label>'
-    f'<label class="tab-btn" for="tab_exp_2">📋 Plano vs Expedido (ZLE) ({len(balanco_destinos)})</label>'
-    f'</div>'
-    f'<div class="tab-panes">'
-    f'<div class="tab-pane pane-1">{aba_exp_turnos}</div>'
-    f'<div class="tab-pane pane-2">{aba_exp_plano}</div>'
-    f'</div></div>'
+    f'<div class="css-tabs"><input type="radio" name="tab_exp_grp" id="tab_exp_1" checked><input type="radio" name="tab_exp_grp" id="tab_exp_2">'
+    f'<div class="tab-bar"><label class="tab-btn" for="tab_exp_1">📊 Visão Geral &amp; Turnos</label>'
+    f'<label class="tab-btn" for="tab_exp_2">📋 Plano vs Expedido (ZLE) ({len(balanco_destinos)})</label></div>'
+    f'<div class="tab-panes"><div class="tab-pane pane-1">{aba_exp_turnos}</div><div class="tab-pane pane-2">{aba_exp_plano}</div></div></div>'
 )
 
 
-# ---------- MODAL ANÁLISE DE PEDIDOS ZLE087 (ABAS TRANSFERÊNCIA E MI/LATAM) ----------
+# ---------- MODAL ANÁLISE DE PEDIDOS ZLE087 ----------
 def tab_pedidos(lst):
     if not lst:
         return '<div style="color:#64748b;text-align:center;padding:14px;font-size:.78rem;">Nenhum pedido ativo neste fluxo.</div>'
@@ -1961,15 +2118,7 @@ def tab_pedidos(lst):
         cm = "#FF2E2E" if "OS" in m else ("#FF8C00" if "BQ" in m else ("#FFD600" if "SQ" in m else "#00FF7F"))
         pct = min(100.0, max(0.0, (i["qtd_ini"] - i["saldo"]) / i["qtd_ini"] * 100.0)) if i["qtd_ini"] > 0 else 0
         fim = ' <span class="pill" style="background:rgba(255,46,46,.22);color:#ff8080;font-size:.58rem;padding:1px 6px;">FIM</span>' if i["is_fim"] else ""
-        h += (
-            f'<tr style="{"background:rgba(255,46,46,.07);" if i["is_fim"] else ""}">'
-            f'<td><b>{esc(i["destino"])}</b>{fim}<br><small style="color:#64748b;font-size:.66rem;">{esc(i["pedido"])}</small></td>'
-            f'<td style="color:{cm};font-weight:800;">{esc(i["material"])}</td>'
-            f'<td style="color:{"#FF2E2E" if i["is_fim"] else "#38bdf8"};font-weight:800;">{fmt(i["saldo"])}</td>'
-            f'<td>{fmt(i["qtd_ini"])}</td>'
-            f'<td style="color:#00FF7F;font-weight:700;">{pct:.0f}%</td>'
-            f'<td style="font-size:.68rem;color:#94a3b8;">{esc(i["prox"])}</td></tr>'
-        )
+        h += f'<tr style="{"background:rgba(255,46,46,.07);" if i["is_fim"] else ""}"><td><b>{esc(i["destino"])}</b>{fim}<br><small style="color:#64748b;font-size:.66rem;">{esc(i["pedido"])}</small></td><td style="color:{cm};font-weight:800;">{esc(i["material"])}</td><td style="color:{"#FF2E2E" if i["is_fim"] else "#38bdf8"};font-weight:800;">{fmt(i["saldo"])}</td><td>{fmt(i["qtd_ini"])}</td><td style="color:#00FF7F;font-weight:700;">{pct:.0f}%</td><td style="font-size:.68rem;color:#94a3b8;">{esc(i["prox"])}</td></tr>'
     return h + '</table>'
 
 
@@ -1978,32 +2127,21 @@ ped_html = (
     f'<div class="cols" style="margin-bottom:10px;">'
     f'<div class="mini"><div class="a">Total Pendente</div><div class="b">{fmt(tot_saldo_geral)} t</div></div>'
     f'<div class="mini" style="border-color:rgba(0,132,255,0.45);"><div class="a" style="color:#38bdf8;">🚛 Transf. ({len(pedidos_transf)})</div><div class="b">{fmt(tot_saldo_transf)} t</div></div>'
-    f'<div class="mini" style="border-color:rgba(0,214,114,0.45);"><div class="a" style="color:#00D672;">🏢 MI/LATAM ({len(pedidos_mi)})</div><div class="b">{fmt(tot_saldo_mi)} t</div></div>'
-    f'</div>'
-    f'<div class="css-tabs">'
-    f'<input type="radio" name="tab_ped_grp" id="tab_ped_1" checked>'
-    f'<input type="radio" name="tab_ped_grp" id="tab_ped_2">'
-    f'<div class="tab-bar">'
-    f'<label class="tab-btn" for="tab_ped_1">🚛 Transferência ({len(pedidos_transf)})</label>'
-    f'<label class="tab-btn" for="tab_ped_2">🏢 MI / LATAM ({len(pedidos_mi)})</label>'
-    f'</div>'
-    f'<div class="tab-panes">'
-    f'<div class="tab-pane pane-1"><div class="scroll" style="max-height:46vh;">{tab_pedidos(pedidos_transf)}</div></div>'
-    f'<div class="tab-pane pane-2"><div class="scroll" style="max-height:46vh;">{tab_pedidos(pedidos_mi)}</div></div>'
-    f'</div></div>'
+    f'<div class="mini" style="border-color:rgba(0,214,114,0.45);"><div class="a" style="color:#00D672;">🏢 MI/LATAM ({len(pedidos_mi)})</div><div class="b">{fmt(tot_saldo_mi)} t</div></div></div>'
+    f'<div class="css-tabs"><input type="radio" name="tab_ped_grp" id="tab_ped_1" checked><input type="radio" name="tab_ped_grp" id="tab_ped_2">'
+    f'<div class="tab-bar"><label class="tab-btn" for="tab_ped_1">🚛 Transferência ({len(pedidos_transf)})</label><label class="tab-btn" for="tab_ped_2">🏢 MI / LATAM ({len(pedidos_mi)})</label></div>'
+    f'<div class="tab-panes"><div class="tab-pane pane-1"><div class="scroll" style="max-height:46vh;">{tab_pedidos(pedidos_transf)}</div></div>'
+    f'<div class="tab-pane pane-2"><div class="scroll" style="max-height:46vh;">{tab_pedidos(pedidos_mi)}</div></div></div></div>'
 )
+
 
 # ---------- MODAL ESTOQUE FÍSICO + PLANTA BAIXA DO ARMAZÉM (EWM) ----------
 def _estilo_status_ewm(status_raw: str):
     st_u = norm_txt(status_raw)
-    if "OCUP" in st_u:
-        return "OCUPADA", "#FF2E2E", "rgba(255, 46, 46, 0.16)"
-    if "CARREG" in st_u:
-        return "CARREGANDO", "#FFD600", "rgba(255, 214, 0, 0.16)"
-    if "ARMAZ" in st_u:
-        return "ARMAZENANDO", "#38bdf8", "rgba(56, 189, 248, 0.16)"
-    if "RECEB" in st_u:
-        return "RECEBIMENTO", "#38bdf8", "rgba(56, 189, 248, 0.14)"
+    if "OCUP" in st_u: return "OCUPADA", "#FF2E2E", "rgba(255, 46, 46, 0.16)"
+    if "CARREG" in st_u: return "CARREGANDO", "#FFD600", "rgba(255, 214, 0, 0.16)"
+    if "ARMAZ" in st_u: return "ARMAZENANDO", "#38bdf8", "rgba(56, 189, 248, 0.16)"
+    if "RECEB" in st_u: return "RECEBIMENTO", "#38bdf8", "rgba(56, 189, 248, 0.14)"
     return "DISPONÍVEL", "#00FF7F", "rgba(0, 255, 127, 0.07)"
 
 
@@ -2011,39 +2149,22 @@ def _render_baia_ewm(chave: str, rotulo_padrao: str, grid_style: str = "", extra
     reg = ewm_posicoes.get(norm_txt(chave)) or ewm_posicoes.get(norm_txt(rotulo_padrao.split("/")[0].strip())) or {}
     nome_show = reg.get("nome") or rotulo_padrao
     st_lbl, cor_b, bg_b = _estilo_status_ewm(reg.get("status", "DISPONÍVEL"))
-    mat_show = reg.get("material", "--")
-    ton_show = int(reg.get("ton", 0) or 0)
-
+    mat_show, ton_show = reg.get("material", "--"), int(reg.get("ton", 0) or 0)
     if ton_show > 0:
         mat_txt = esc(mat_show) if mat_show not in ["", "--"] else (esc(extra_sub) if extra_sub else "CARGA")
-        load_html = (
-            f'<div class="ewm-bay-load">'
-            f'<span class="ewm-bay-mat">{mat_txt}</span>'
-            f'<span class="ewm-bay-ton tnum">{fmt(ton_show)} t</span>'
-            f'</div>'
-        )
+        load_html = f'<div class="ewm-bay-load"><span class="ewm-bay-mat">{mat_txt}</span><span class="ewm-bay-ton tnum">{fmt(ton_show)} t</span></div>'
     elif extra_sub:
         load_html = f'<div class="ewm-bay-load"><span style="color:#64748b;font-size:.58rem;">{esc(extra_sub)}</span><span></span></div>'
     else:
         load_html = ""
-
     st_attr = f'{grid_style};--bc:{cor_b};--bg:{bg_b};' if grid_style else f'--bc:{cor_b};--bg:{bg_b};'
-    return (
-        f'<div class="ewm-bay" style="{st_attr}">'
-        f'<div class="ewm-bay-top">'
-        f'<span class="ewm-bay-code">{esc(nome_show)}</span>'
-        f'<span class="ewm-bay-st">{esc(st_lbl)}</span>'
-        f'</div>'
-        f'{load_html}'
-        f'</div>'
-    )
+    return f'<div class="ewm-bay" style="{st_attr}"><div class="ewm-bay-top"><span class="ewm-bay-code">{esc(nome_show)}</span><span class="ewm-bay-st">{esc(st_lbl)}</span></div>{load_html}</div>'
 
 
 planta_armazem_html = (
-    f'<div class="ewm-blueprint">'
-    f'<div class="ewm-grid">'
-    f'<div class="ewm-side-tag ewm-portao">🚪 PORTÃO</div>'
-    f'<div class="ewm-side-tag ewm-linprod">⚙️ LINHA DE PRODUÇÃO</div>'
+    '<div class="ewm-blueprint"><div class="ewm-grid">'
+    '<div class="ewm-side-tag ewm-portao">🚪 PORTÃO</div>'
+    '<div class="ewm-side-tag ewm-linprod">⚙️ LINHA DE PRODUÇÃO</div>'
     + _render_baia_ewm("A01", "A01", "grid-column:2;grid-row:1")
     + _render_baia_ewm("A02", "A02", "grid-column:2;grid-row:2")
     + _render_baia_ewm("A03", "A03", "grid-column:2;grid-row:3")
@@ -2056,16 +2177,12 @@ planta_armazem_html = (
     + '<div class="ewm-adm">🏢 SALA DE DESCANÇO / ESCRITÓRIO ADM</div>'
     + _render_baia_ewm("C01", "C01 / ESTAC", "grid-column:4;grid-row:2")
     + _render_baia_ewm("C02", "C02", "grid-column:4;grid-row:3")
-    + '<div class="ewm-c34-wrap">'
-    + _render_baia_ewm("C03", "C03")
-    + _render_baia_ewm("C04", "C04")
-    + '</div>'
+    + '<div class="ewm-c34-wrap">' + _render_baia_ewm("C03", "C03") + _render_baia_ewm("C04", "C04") + '</div>'
     + _render_baia_ewm("D01", "D01", "grid-column:4;grid-row:6")
     + _render_baia_ewm("D02", "D02", "grid-column:4;grid-row:7")
     + _render_baia_ewm("D03", "D03", "grid-column:4;grid-row:8")
     + _render_baia_ewm("D04", "D04 / AVA", "grid-column:4;grid-row:9")
-    + '</div>'
-    + '<div class="ewm-footer">'
+    + '</div><div class="ewm-footer">'
     + _render_baia_ewm("AJUS-001", "AJUS-001")
     + _render_baia_ewm("AJUS-002", "AJUS-002")
     + _render_baia_ewm("GR-ZONE", "GR-ZONE", extra_sub="Recebimento")
@@ -2079,164 +2196,144 @@ linhas_est = "".join(
     for i in itens_estoque
 ) or '<tr><td colspan="3" style="color:#64748b;text-align:center;">Aguardando dados segregados...</td></tr>'
 
-leg_ewm_html = (
-    '<span class="ewm-leg">'
-    '<span><i class="dot" style="background:#FF2E2E;width:7px;height:7px;"></i>Ocupada</span>'
-    '<span><i class="dot" style="background:#FFD600;width:7px;height:7px;"></i>Carregando</span>'
-    '<span><i class="dot" style="background:#38bdf8;width:7px;height:7px;"></i>Armazenando</span>'
-    '<span><i class="dot" style="background:#00FF7F;width:7px;height:7px;"></i>Disponível</span>'
-    '</span>'
-)
+leg_ewm_html = '<span class="ewm-leg"><span><i class="dot" style="background:#FF2E2E;width:7px;height:7px;"></i>Ocupada</span><span><i class="dot" style="background:#FFD600;width:7px;height:7px;"></i>Carregando</span><span><i class="dot" style="background:#38bdf8;width:7px;height:7px;"></i>Armazenando</span><span><i class="dot" style="background:#00FF7F;width:7px;height:7px;"></i>Disponível</span></span>'
 
 est_html = (
     f'<div class="exp-strip" style="border-color:rgba(0,255,127,0.25);margin-bottom:8px;">'
-    f'<div class="exp-strip-top"><span>Ocupação do Armazém: <b class="tnum" style="color:#fff;">{fmt(estoque_total)} t</b> de <b class="tnum" style="color:#fff;">{fmt(CAPACIDADE_MAX_ARMAZEM)} t</b></span>'
-    f'<b class="tnum" style="color:#00FF7F;">{pct_ocup:.1f}%</b></div>'
-    f'<div class="bar" style="--c:#00FF7F;height:6px;margin:0;"><div style="width:{pct_ocup:.1f}%"></div></div>'
-    f'</div>'
+    f'<div class="exp-strip-top"><span>Ocupação do Armazém: <b class="tnum" style="color:#fff;">{fmt(estoque_total)} t</b> de <b class="tnum" style="color:#fff;">{fmt(CAPACIDADE_MAX_ARMAZEM)} t</b></span><b class="tnum" style="color:#00FF7F;">{pct_ocup:.1f}%</b></div>'
+    f'<div class="bar" style="--c:#00FF7F;height:6px;margin:0;"><div style="width:{pct_ocup:.1f}%"></div></div></div>'
     f'<div class="cols" style="margin-bottom:8px;">'
     f'<div class="mini" style="border-color:rgba(0,255,127,0.4);"><div class="a" style="color:#00FF7F;">On-Grade (EQ)</div><div class="b">{fmt(tot_on)} t <small style="font-size:.66rem;color:#94a3b8;">({pct_on:.0f}%)</small></div></div>'
     f'<div class="mini" style="border-color:rgba(255,140,0,0.4);"><div class="a" style="color:#FF8C00;">Off-Grade</div><div class="b">{fmt(tot_off)} t <small style="font-size:.66rem;color:#94a3b8;">({pct_off:.0f}%)</small></div></div>'
     f'<div class="mini" style="border-color:rgba(56,189,248,0.4);"><div class="a" style="color:#38bdf8;">GR-ZONE (Receb.)</div><div class="b" style="color:#38bdf8;">{fmt(gr_zone_ton)} t</div></div>'
-    f'<div class="mini" style="border-color:rgba(255,214,0,0.4);"><div class="a" style="color:#FFD600;">Áreas de Ajuste</div><div class="b" style="color:#FFD600;">{fmt(ajuste_total_ton)} t</div><div style="font-size:.58rem;color:#94a3b8;margin-top:1px;" class="tnum">AJ1: {fmt(ajus1_ton)}t • AJ2: {fmt(ajus2_ton)}t</div></div>'
-    f'</div>'
-    f'<div style="display:flex;height:5px;border-radius:999px;overflow:hidden;background:#132036;margin-bottom:10px;">'
-    f'<div style="width:{pct_on:.1f}%;background:#00FF7F;"></div>'
-    f'<div style="width:{pct_off:.1f}%;background:linear-gradient(90deg,#FFD600,#FF8C00,#FF2E2E);"></div></div>'
-    f'<div class="est-split">'
-    f'<div class="est-panel">'
-    f'<div class="sec-lbl" style="border-color:#00FF7F;margin-top:0;"><span>📦 Materiais Segregados ({len(itens_estoque)})</span><span class="tnum" style="color:#94a3b8;font-size:.64rem;">{fmt(estoque_total)} t</span></div>'
-    f'<div class="scroll" style="max-height:54vh;"><table class="tb"><tr><th>Material</th><th>Classe</th><th style="text-align:right;">Volume</th></tr>{linhas_est}</table></div>'
-    f'</div>'
-    f'<div class="est-panel">'
-    f'<div class="sec-lbl" style="border-color:#38bdf8;margin-top:0;flex-wrap:wrap;gap:6px;"><span>🗺️ Mapa Esquemático (EWM)</span>{leg_ewm_html}</div>'
-    f'{planta_armazem_html}'
-    f'</div>'
-    f'</div>'
+    f'<div class="mini" style="border-color:rgba(255,214,0,0.4);"><div class="a" style="color:#FFD600;">Áreas de Ajuste</div><div class="b" style="color:#FFD600;">{fmt(ajuste_total_ton)} t</div><div style="font-size:.58rem;color:#94a3b8;margin-top:1px;" class="tnum">AJ1: {fmt(ajus1_ton)}t • AJ2: {fmt(ajus2_ton)}t</div></div></div>'
+    f'<div style="display:flex;height:5px;border-radius:999px;overflow:hidden;background:#132036;margin-bottom:10px;"><div style="width:{pct_on:.1f}%;background:#00FF7F;"></div><div style="width:{pct_off:.1f}%;background:linear-gradient(90deg,#FFD600,#FF8C00,#FF2E2E);"></div></div>'
+    f'<div class="est-split"><div class="est-panel"><div class="sec-lbl" style="border-color:#00FF7F;margin-top:0;"><span>📦 Materiais Segregados ({len(itens_estoque)})</span><span class="tnum" style="color:#94a3b8;font-size:.64rem;">{fmt(estoque_total)} t</span></div>'
+    f'<div class="scroll" style="max-height:54vh;"><table class="tb"><tr><th>Material</th><th>Classe</th><th style="text-align:right;">Volume</th></tr>{linhas_est}</table></div></div>'
+    f'<div class="est-panel"><div class="sec-lbl" style="border-color:#38bdf8;margin-top:0;flex-wrap:wrap;gap:6px;"><span>🗺️ Mapa Esquemático (EWM)</span>{leg_ewm_html}</div>{planta_armazem_html}</div></div>'
 )
 
-# ---------- MODAL DISPONIBILIDADE DE EQUIPAMENTOS (SEGREGADO POR TIPO COM ABAS CSS) ----------
+# ---------- MODAL DISPONIBILIDADE DE EQUIPAMENTOS (#md-frota — MENU LATERAL 210px + FILTROS CLICÁVEIS) ----------
 grupos_equip = {}
 for eq in frota:
     grupos_equip.setdefault(eq["cls_id"], []).append(eq)
 
-abas_equip_ativas = []
-for cls_id, ico_c, nome_c in CLASSES_EQUIP_ORDEM:
-    if grupos_equip.get(cls_id):
-        abas_equip_ativas.append((cls_id, ico_c, nome_c, grupos_equip[cls_id]))
+abas_equip_ativas = [(cid, ic, nm, grupos_equip[cid]) for cid, ic, nm in CLASSES_EQUIP_ORDEM if grupos_equip.get(cid)]
 if grupos_equip.get("outros"):
     abas_equip_ativas.append(("outros", "⚙️", "Outros", grupos_equip["outros"]))
 
-if abas_equip_ativas:
-    radios_eq = ""
-    labels_eq = ""
-    panes_eq = ""
-    for idx_e, (cls_id, ico_c, nome_c, lista_c) in enumerate(abas_equip_ativas):
-        chk = " checked" if idx_e == 0 else ""
-        radios_eq += f'<input type="radio" name="tab_eq_grp" id="tab_eq_{idx_e}"{chk}>'
-        labels_eq += f'<label class="tab-btn" for="tab_eq_{idx_e}">{ico_c} {esc(nome_c)} ({len(lista_c)})</label>'
 
-        indisp_c = [x for x in lista_c if x["off"]]
-        disp_c = [x for x in lista_c if not x["off"]]
-
-        bloco_c = ""
-        if indisp_c:
-            cards_ind = '<div class="eq-badge-grid">' + "".join(
-                f'<div class="eq-badge is-off">'
-                f'<div class="eq-tag"><span>🔴 {esc(e["tag"])}</span><span style="color:#ff8080;font-size:.6rem;">INDISP.</span></div>'
-                f'<div class="eq-meta"><span style="color:#FCA5A5;">{esc(e["st_label"])}</span></div>'
-                f'</div>'
-                for e in indisp_c
-            ) + '</div>'
-            bloco_c += f'<div class="sec-lbl" style="border-color:#E74C3C;margin-top:2px;"><span>🔴 Indisponíveis / Manutenção ({len(indisp_c)})</span></div>{cards_ind}'
-
-        if disp_c:
-            cards_ok = '<div class="eq-badge-grid">' + "".join(
-                f'<div class="eq-badge">'
-                f'<div class="eq-tag"><span>🟢 {esc(e["tag"])}</span><span style="color:#00FF7F;font-size:.6rem;">ONLINE</span></div>'
-                f'<div class="eq-meta"><span>{esc(e["st_label"])}</span></div>'
-                f'</div>'
-                for e in disp_c
-            ) + '</div>'
-            bloco_c += f'<div class="sec-lbl" style="border-color:#00D672;margin-top:{"2px" if not indisp_c else "8px"};"><span>🟢 Disponíveis / Em Operação ({len(disp_c)})</span></div>{cards_ok}'
-        else:
-            bloco_c += '<div class="dest-empty-bar"><span>Nenhum equipamento disponível nesta classe no momento.</span></div>'
-
-        panes_eq += f'<div class="tab-pane eq-pane-{idx_e}">{bloco_c}</div>'
-
-    abas_equip_html = (
-        f'<div class="css-tabs">'
-        f'{radios_eq}'
-        f'<div class="tab-bar-multi">{labels_eq}</div>'
-        f'<div class="tab-panes">{panes_eq}</div>'
+def _render_cards_equip(lista_eq, titulo_sec="", cor_sec="#00D672"):
+    if not lista_eq:
+        return '<div class="dest-empty-bar"><span>Nenhum equipamento neste filtro no momento.</span></div>'
+    cards = '<div class="eq-badge-grid">' + "".join(
+        f'<div class="eq-badge{" is-off" if e["off"] else ""}">'
+        f'<div class="eq-tag"><span>{"🔴" if e["off"] else "🟢"} {esc(e["tag"])}</span>'
+        f'<span style="color:{"#ff8080" if e["off"] else "#00FF7F"};font-size:.58rem;">{"INDISP." if e["off"] else "ONLINE"}</span></div>'
+        f'<div class="eq-meta"><span style="color:{"#FCA5A5" if e["off"] else "#cbd5e1"};">{esc(e["st_label"])}</span><span class="eq-hm">{esc(e["horim"])}</span></div>'
         f'</div>'
-    )
-else:
-    abas_equip_html = '<div class="dest-empty-bar"><span>Aguardando leitura da aba Disponibilidade_Equipamentos...</span></div>'
+        for e in lista_eq
+    ) + '</div>'
+    return (f'<div class="sec-lbl" style="border-color:{cor_sec};margin-top:2px;"><span>{titulo_sec} ({len(lista_eq)})</span></div>' if titulo_sec else "") + cards
+
+
+radios_eq = '<input type="radio" name="tab_eq_grp" id="tab_eq_all_ok"><input type="radio" name="tab_eq_grp" id="tab_eq_all_off">'
+side_eq_labels, panes_eq = "", ""
+for idx_e, (cls_id, ico_c, nome_c, lista_c) in enumerate(abas_equip_ativas):
+    chk = " checked" if idx_e == 0 else ""
+    radios_eq += f'<input type="radio" name="tab_eq_grp" id="tab_eq_{idx_e}"{chk}>'
+    side_eq_labels += f'<label for="tab_eq_{idx_e}"><span>{ico_c} {esc(nome_c)}</span><span class="eq-cnt">{len(lista_c)}</span></label>'
+    indisp_c = [x for x in lista_c if x["off"]]
+    disp_c = [x for x in lista_c if not x["off"]]
+    bloco_c = ""
+    if indisp_c:
+        bloco_c += _render_cards_equip(indisp_c, "🔴 Indisponíveis / Manutenção", "#E74C3C")
+    bloco_c += _render_cards_equip(disp_c, "🟢 Disponíveis / Em Operação", "#00D672")
+    panes_eq += f'<div class="eq-pane eq-pane-{idx_e}">{bloco_c}</div>'
+
+panes_eq += f'<div class="eq-pane eq-pane-ok">{_render_cards_equip(equip_disponiveis, "🟢 Todos os Equipamentos Disponíveis", "#00D672")}</div>'
+panes_eq += f'<div class="eq-pane eq-pane-off">{_render_cards_equip(equip_indisponiveis, "🔴 Todos os Equipamentos Indisponíveis / Manutenção", "#E74C3C")}</div>'
 
 txt_prev = f"Base {hora_base_equip.split(' ')[1][:5]}" if hora_base_equip and " " in hora_base_equip else ""
 fr_html = (
+    f'<div class="eq-scope">{radios_eq}'
     f'<div class="cols" style="margin-bottom:10px;">'
-    f'<div class="mini" style="border-color:rgba(167,139,250,0.4);"><div class="a" style="color:#a78bfa;">Disponibilidade</div><div class="b" style="color:#a78bfa;">{disp_frota:.0f}%</div></div>'
-    f'<div class="mini" style="border-color:rgba(0,214,114,0.4);"><div class="a" style="color:#00D672;">Disponíveis</div><div class="b" style="color:#00D672;">{total_online}</div></div>'
-    f'<div class="mini" style="border-color:rgba(231,76,60,0.4);"><div class="a" style="color:#E74C3C;">Indisponíveis</div><div class="b" style="color:#E74C3C;">{total_offline}</div></div>'
-    f'<div class="mini" style="border-color:rgba(255,214,0,0.4);"><div class="a" style="color:#FFD600;">Prev. Críticas</div><div class="b" style="color:#FFD600;">{qtd_criticos}</div></div>'
+    f'<div class="mini" style="border-color:rgba(255,159,28,0.45);"><div class="a" style="color:#FF9F1C;">Disponib. Empilhadeiras</div><div class="b" style="color:#FF9F1C;">{disp_frota:.0f}%</div><div style="font-size:.58rem;color:#94a3b8;">{total_emp_on}/{total_emp} emp. ativas</div></div>'
+    f'<label for="tab_eq_all_ok" class="mini mini-click" style="border-color:rgba(0,214,114,0.45);"><div class="a" style="color:#00D672;">🟢 Disponíveis (Filtrar)</div><div class="b" style="color:#00D672;">{total_online}</div><div style="font-size:.58rem;color:#94a3b8;">Clique p/ listar todos</div></label>'
+    f'<label for="tab_eq_all_off" class="mini mini-click" style="border-color:rgba(231,76,60,0.48);"><div class="a" style="color:#E74C3C;">🔴 Indisponíveis (Filtrar)</div><div class="b" style="color:#E74C3C;">{total_offline}</div><div style="font-size:.58rem;color:#94a3b8;">Clique p/ listar todos</div></label>'
+    f'<div class="mini" style="border-color:rgba(255,214,0,0.4);"><div class="a" style="color:#FFD600;">Prev. Críticas</div><div class="b" style="color:#FFD600;">{qtd_criticos}</div><div style="font-size:.58rem;color:#94a3b8;">Preventiva / 125h</div></div>'
     f'</div>'
-    f'{abas_equip_html}'
+    f'<div class="eq-layout">'
+    f'<div class="eq-side">{side_eq_labels or "<div style=color:#64748b;font-size:.72rem;padding:8px;>Sem classes</div>"}</div>'
+    f'<div class="eq-panes scroll" style="max-height:55vh;">{panes_eq}</div>'
+    f'</div></div>'
 )
 
 
-# ---------- MODAL BAFÔMETRO ----------
-def lista_baf(lst, cor):
+# ---------- MODAL PESSOAL + BAFÔMETRO (#md-baf — APROVADOS POR FUNÇÃO) ----------
+def lista_baf(lst, cor, agrupar_funcao=False):
     if not lst:
         return '<div style="color:#64748b;font-size:.72rem;padding:6px 2px;">Nenhum colaborador.</div>'
-    return "".join(
-        f'<div class="row" style="font-size:.74rem;padding:5px 0;">'
-        f'<span><b style="color:#f8fafc;">{esc(i["nome"])}</b><br><small style="color:#64748b;font-size:.64rem;">{esc(i["funcao"])}</small></span>'
-        f'<span style="color:{cor};font-weight:800;font-size:.7rem;">{esc(i["res"] if i["res"] not in ["", "--", "NAN", "NONE"] else (i["status"] or "--"))}</span></div>'
-        for i in sorted(lst, key=lambda x: x["nome"])
-    )
+    if not agrupar_funcao:
+        return "".join(
+            f'<div class="row" style="font-size:.74rem;padding:5px 0;"><span><b style="color:#f8fafc;">{esc(i["nome"])}</b><br><small style="color:#64748b;font-size:.64rem;">{esc(i["funcao"])}</small></span>'
+            f'<span style="color:{cor};font-weight:800;font-size:.7rem;">{esc(i["res"] if i["res"] not in ["", "--", "NAN", "NONE"] else (i["status"] or "--"))}</span></div>'
+            for i in sorted(lst, key=lambda x: x["nome"])
+        )
+    ordem_func = [
+        ("Líder", ["LIDER"]),
+        ("Assistente", ["ASSIST"]),
+        ("Operador", ["OPERAD"]),
+        ("Auxiliar", ["AUXIL"]),
+        ("Mecânico", ["MECAN", "MANUT"]),
+    ]
+    grupos = {nm: [] for nm, _ in ordem_func}
+    grupos["Outros"] = []
+    for i in sorted(lst, key=lambda x: x["nome"]):
+        fu = norm_txt(i["funcao"])
+        dest_g = "Outros"
+        for nm, kws in ordem_func:
+            if any(k in fu for k in kws):
+                dest_g = nm
+                break
+        grupos[dest_g].append(i)
+    out_h = ""
+    for grp_nm in [nm for nm, _ in ordem_func] + ["Outros"]:
+        itens_g = grupos[grp_nm]
+        if not itens_g:
+            continue
+        out_h += f'<div class="baf-grp-hd">{grp_nm} ({len(itens_g)})</div>'
+        out_h += "".join(
+            f'<div class="row" style="font-size:.73rem;padding:4px 0;"><span><b style="color:#f8fafc;">{esc(i["nome"])}</b><br><small style="color:#64748b;font-size:.62rem;">{esc(i["funcao"])}</small></span>'
+            f'<span style="color:{cor};font-weight:800;font-size:.68rem;">{esc(i["res"] if i["res"] not in ["", "--", "NAN", "NONE"] else (i["status"] or "--"))}</span></div>'
+            for i in itens_g
+        )
+    return out_h
 
 
 txt_baf = f"Atualizado {hora_base_baf}" if hora_base_baf else ""
 baf_html = (
     f'<div class="exp-strip" style="border-color:{cor_baf};display:flex;justify-content:space-between;align-items:center;">'
-    f'<span style="color:#e2e8f0;font-weight:700;font-size:.8rem;">Turno <b>{letra_v}</b> ({esc(per_rot)}) • <b class="tnum">{total_baf}</b> auditados</span>'
+    f'<span style="color:#e2e8f0;font-weight:700;font-size:.8rem;">Turno <b>{letra_v}</b> ({esc(per_rot)} • {turno_op_janela}) • <b class="tnum">{total_baf}</b> colaboradores auditados</span>'
     f'<span class="tnum" style="color:{cor_baf};font-weight:800;font-size:.85rem;">Conformidade: {conf_baf:.0f}%</span></div>'
     f'<div class="cols">'
-    f'<div style="background:#060b14;border:1px solid rgba(148,163,184,0.14);border-top:3px solid #E74C3C;border-radius:10px;padding:9px 10px;">'
-    f'<div style="color:#E74C3C;font-weight:800;font-size:.72rem;margin-bottom:4px;">🚨 PENDENTES ({len(lst_pend)})</div>'
-    f'<div class="scroll" style="max-height:46vh;">{lista_baf(lst_pend, "#E74C3C")}</div></div>'
-    f'<div style="background:#060b14;border:1px solid rgba(148,163,184,0.14);border-top:3px solid #38bdf8;border-radius:10px;padding:9px 10px;">'
-    f'<div style="color:#38bdf8;font-weight:800;font-size:.72rem;margin-bottom:4px;">🔄 TROCAS ({len(lst_troca)})</div>'
-    f'<div class="scroll" style="max-height:46vh;">{lista_baf(lst_troca, "#38bdf8")}</div></div>'
-    f'<div style="background:#060b14;border:1px solid rgba(148,163,184,0.14);border-top:3px solid #00D672;border-radius:10px;padding:9px 10px;">'
-    f'<div style="color:#00D672;font-weight:800;font-size:.72rem;margin-bottom:4px;">✅ APROVADOS ({len(lst_ok)})</div>'
-    f'<div class="scroll" style="max-height:46vh;">{lista_baf(lst_ok, "#00D672")}</div></div>'
+    f'<div style="background:#060b14;border:1px solid rgba(148,163,184,0.14);border-top:3px solid #E74C3C;border-radius:10px;padding:9px 10px;"><div style="color:#E74C3C;font-weight:800;font-size:.72rem;margin-bottom:4px;">🚨 PENDENTES ({len(lst_pend)})</div><div class="scroll" style="max-height:48vh;">{lista_baf(lst_pend, "#E74C3C")}</div></div>'
+    f'<div style="background:#060b14;border:1px solid rgba(148,163,184,0.14);border-top:3px solid #38bdf8;border-radius:10px;padding:9px 10px;"><div style="color:#38bdf8;font-weight:800;font-size:.72rem;margin-bottom:4px;">🔄 TROCAS ({len(lst_troca)})</div><div class="scroll" style="max-height:48vh;">{lista_baf(lst_troca, "#38bdf8")}</div></div>'
+    f'<div style="background:#060b14;border:1px solid rgba(148,163,184,0.14);border-top:3px solid #00D672;border-radius:10px;padding:9px 10px;"><div style="color:#00D672;font-weight:800;font-size:.72rem;margin-bottom:4px;">✅ APROVADOS POR FUNÇÃO ({len(lst_ok)})</div><div class="scroll" style="max-height:48vh;">{lista_baf(lst_ok, "#00D672", True)}</div></div>'
     f'</div>'
 )
 
-# ---------- MODAL COMPARATIVO ANUAL UNIFICADO (SEM ABAS — KPIs + GRÁFICO + TABELA MENSAL) ----------
-MESES_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+# ---------- MODAL COMPARATIVO PRODUÇÃO VS EXPEDIÇÃO / RELATÓRIOS (#md-ano — SEM TABELA, 5 KPIs + GRÁFICO + META TER–SÁB) ----------
 txt_ano = f"Base {data_ref_ano}" if data_ref_ano else ""
-
 if meses_fechamento:
     max_mes_vol = max([max(m["prod"], m["exp"]) for m in meses_fechamento] + [1.0])
     barras_mes_html = ""
-    linhas_mes_html = ""
-    tot_m_prod = tot_m_exp = 0
     for m in meses_fechamento:
         lbl_m = f'{MESES_PT[m["mm"] - 1]}/{str(m["yy"])[-2:]}'
         is_now = (m["mm"] == hoje_date.month and m["yy"] == hoje_date.year)
-        tot_m_prod += m["prod"]
-        tot_m_exp += m["exp"]
-        dif_m = m["dif"]
-        cor_d = "#00D672" if dif_m >= 0 else "#FF9F1C"
-        sinal_d = "+" if dif_m > 0 else ("-" if dif_m < 0 else "")
         pct_p = min(100.0, max(2.0, (m["prod"] / max_mes_vol) * 100.0)) if m["prod"] > 0 else 0.0
         pct_e = min(100.0, max(2.0, (m["exp"] / max_mes_vol) * 100.0)) if m["exp"] > 0 else 0.0
         tag_now = '<span class="ano-now-tag">ATUAL</span>' if is_now else ""
-
         barras_mes_html += (
             f'<div class="ano-m-row{" is-now" if is_now else ""}">'
             f'<div class="ano-m-lbl"><span>{lbl_m}</span>{tag_now}</div>'
@@ -2245,103 +2342,75 @@ if meses_fechamento:
             f'<div class="ano-m-track"><div class="ano-m-rail"><div class="ano-m-fill" style="width:{pct_e:.1f}%;background:#38bdf8;"></div></div><span class="ano-m-num" style="color:#38bdf8;">{fmt(m["exp"])} t</span></div>'
             f'</div></div>'
         )
-        linhas_mes_html += (
-            f'<tr class="{"row-atual" if is_now else ""}">'
-            f'<td><b>{lbl_m}</b>{" " + tag_now if is_now else ""}</td>'
-            f'<td style="color:#00D672;font-weight:700;">{fmt(m["prod"])}</td>'
-            f'<td style="color:#38bdf8;font-weight:700;">{fmt(m["exp"])}</td>'
-            f'<td style="color:{cor_d};font-weight:800;text-align:right;">{sinal_d}{fmt(abs(dif_m))}</td>'
-            f'</tr>'
-        )
-
-    tot_m_dif = tot_m_exp - tot_m_prod
-    cor_td = "#00D672" if tot_m_dif >= 0 else "#FF9F1C"
-    sinal_td = "+" if tot_m_dif > 0 else ("-" if tot_m_dif < 0 else "")
-    linhas_mes_html += (
-        f'<tr class="row-total">'
-        f'<td>TOTAL ({len(meses_fechamento)}m)</td>'
-        f'<td style="color:#00D672;">{fmt(tot_m_prod)}</td>'
-        f'<td style="color:#38bdf8;">{fmt(tot_m_exp)}</td>'
-        f'<td style="color:{cor_td};text-align:right;">{sinal_td}{fmt(abs(tot_m_dif))}</td>'
-        f'</tr>'
-    )
-    grafico_mes_html = f'<div class="scroll" style="max-height:60vh;"><div class="ano-bar-list">{barras_mes_html}</div></div>'
-    tabela_mes_html = (
-        f'<div class="scroll" style="max-height:60vh;">'
-        f'<table class="tb"><tr><th>Mês</th><th>Produção (t)</th><th>Expedição (t)</th><th style="text-align:right;">Saldo/Dif. (t)</th></tr>'
-        f'{linhas_mes_html}</table></div>'
-    )
+    grafico_mes_ano_html = f'<div class="scroll" style="max-height:60vh;"><div class="ano-bar-list">{barras_mes_html}</div></div>'
 else:
-    grafico_mes_html = '<div class="dest-empty-bar"><span>Aguardando leitura da aba Fechamento_Mes...</span></div>'
-    tabela_mes_html = '<div class="dest-empty-bar"><span>Sem fechamentos mensais carregados.</span></div>'
+    grafico_mes_ano_html = '<div class="dest-empty-bar"><span>Aguardando leitura da aba Fechamento_Mes...</span></div>'
 
-leg_ano_html = (
-    '<span class="ewm-leg">'
-    '<span><i class="dot" style="background:#00D672;width:7px;height:7px;"></i>Produção</span>'
-    '<span><i class="dot" style="background:#38bdf8;width:7px;height:7px;"></i>Expedição</span>'
-    '</span>'
-)
-
+leg_ano_html = '<span class="ewm-leg"><span><i class="dot" style="background:#00D672;width:7px;height:7px;"></i>Produção</span><span><i class="dot" style="background:#38bdf8;width:7px;height:7px;"></i>Expedição</span></span>'
 sinal_saldo_ano = "+" if exp_supera else "-"
 sub_saldo_ano = "Expedição Superando" if exp_supera else "Produção Superando"
 
 ano_html = (
-    f'<div class="ano-kpi-grid">'
-    f'<div class="ano-kpi" style="--c:#38bdf8;">'
-    f'<div class="ak-l" style="color:#38bdf8;">🚚 Expedição Anual Acumulada</div>'
-    f'<div class="ak-v tnum">{fmt(ca_at)} t</div>'
-    f'<div class="ak-s">Projeção 31/12: <b class="tnum" style="color:#38bdf8;">{fmt(pcf)} t</b></div></div>'
-    f'<div class="ano-kpi" style="--c:#00D672;">'
-    f'<div class="ak-l" style="color:#00D672;">🏭 Produção Anual Acumulada</div>'
-    f'<div class="ak-v tnum">{fmt(pa_at)} t</div>'
-    f'<div class="ak-s">Projeção 31/12: <b class="tnum" style="color:#00D672;">{fmt(ppf)} t</b></div></div>'
-    f'<div class="ano-kpi" style="--c:{cv};">'
-    f'<div class="ak-l" style="color:{cv};">⚖️ Saldo / Variação Acumulada</div>'
-    f'<div class="ak-v tnum" style="color:{cv};">{sinal_saldo_ano}{fmt(df_pc)} t</div>'
-    f'<div class="ak-s" style="color:{cv};">{sub_saldo_ano}</div></div>'
-    f'<div class="ano-kpi" style="--c:#FFD600;">'
-    f'<div class="ak-l" style="color:#FFD600;">🎯 Meta Diária Necessária</div>'
-    f'<div class="ak-v tnum" style="color:#FFD600;">{fmt(mdc)} t/dia</div>'
-    f'<div class="ak-s">Meta Est. 31/12: <b class="tnum" style="color:#38bdf8;">{fmt(meta_est_ano)} t</b> • {d_res}d</div></div>'
+    f'<div class="ano-kpi-5">'
+    f'<div class="ano-kpi" style="--c:#38bdf8;"><div class="ak-l" style="color:#38bdf8;">🚚 Expedição Anual</div><div class="ak-v tnum">{fmt(ca_at)} t</div><div class="ak-s">Proj. 31/12: <b class="tnum" style="color:#38bdf8;">{fmt(pcf)} t</b></div></div>'
+    f'<div class="ano-kpi" style="--c:#00D672;"><div class="ak-l" style="color:#00D672;">🏭 Produção Anual</div><div class="ak-v tnum">{fmt(pa_at)} t</div><div class="ak-s">Proj. 31/12: <b class="tnum" style="color:#00D672;">{fmt(ppf)} t</b></div></div>'
+    f'<div class="ano-kpi" style="--c:{cv};"><div class="ak-l" style="color:{cv};">⚖️ Saldo / Variação</div><div class="ak-v tnum" style="color:{cv};">{sinal_saldo_ano}{fmt(df_pc)} t</div><div class="ak-s" style="color:{cv};">{sub_saldo_ano}</div></div>'
+    f'<div class="ano-kpi" style="--c:#a78bfa;"><div class="ak-l" style="color:#a78bfa;">📦 Estoque Meta (31/12)</div><div class="ak-v tnum" style="color:#a78bfa;">{fmt(meta_est_ano)} t</div><div class="ak-s">Atual: <b class="tnum" style="color:#e2e8f0;">{fmt(estoque_total)} t</b></div></div>'
+    f'<div class="ano-kpi" style="--c:#FFD600;"><div class="ak-l" style="color:#FFD600;">📅 Dias Faltantes</div><div class="ak-v tnum" style="color:#FFD600;">{d_res} dias</div><div class="ak-s">{n_ter_sab} Ter–Sáb • {n_seg} Seg • {n_dom} Dom</div></div>'
     f'</div>'
-    f'<div class="ano-split">'
-    f'<div class="ano-card">'
-    f'<div class="sec-lbl" style="border-color:#00D672;margin-top:0;"><span>📊 Comparativo Mês a Mês</span>{leg_ano_html}</div>'
-    f'{grafico_mes_html}'
+    f'<div class="ano-split-meta">'
+    f'<div class="ano-card"><div class="sec-lbl" style="border-color:#00D672;margin-top:0;"><span>📊 Comparativo Mês a Mês ({hoje_date.year})</span>{leg_ano_html}</div>{grafico_mes_ano_html}</div>'
+    f'<div class="ano-card" style="justify-content:space-between;">'
+    f'<div>'
+    f'<div class="sec-lbl" style="border-color:#FFD600;margin-top:0;"><span>🎯 Meta Diária Necessária até 31/12</span></div>'
+    f'<div class="meta-hero">'
+    f'<div class="mh-lbl">Meta Operacional — Terça a Sábado</div>'
+    f'<div class="mh-val tnum">{fmt(meta_ter_sab)} <span style="font-size:1rem;color:#FFD600;">t/dia</span></div>'
+    f'<div class="mh-sub">Distribuído em <b class="tnum" style="color:#fff;">{n_ter_sab} dias</b> úteis (Terça a Sábado)</div>'
     f'</div>'
-    f'<div class="ano-card">'
-    f'<div class="sec-lbl" style="border-color:#38bdf8;margin-top:0;"><span>📋 Fechamento Mensal ({hoje_date.year})</span><span style="color:#94a3b8;font-size:.63rem;">Exp. − Prod.</span></div>'
-    f'{tabela_mes_html}'
-    f'</div>'
-    f'</div>'
+    f'<div class="cols" style="margin-bottom:9px;">'
+    f'<div class="mini" style="border-color:rgba(255,159,28,0.45);"><div class="a" style="color:#FF9F1C;">Domingos ({n_dom}d)</div><div class="b tnum" style="color:#FF9F1C;font-size:1.05rem;">Máx. 3.500 t</div><div style="font-size:.6rem;color:#94a3b8;">Total: {fmt(n_dom * 3500)} t</div></div>'
+    f'<div class="mini" style="border-color:rgba(56,189,248,0.45);"><div class="a" style="color:#38bdf8;">Segundas ({n_seg}d)</div><div class="b tnum" style="color:#38bdf8;font-size:1.05rem;">Máx. 4.500 t</div><div style="font-size:.6rem;color:#94a3b8;">Total: {fmt(n_seg * 4500)} t</div></div>'
+    f'</div></div>'
+    f'<div style="background:#09101c;border:1px solid rgba(148,163,184,0.16);border-radius:10px;padding:9px 11px;">'
+    f'<div class="row"><span>📦 Estoque Atual + Prod. ({d_res}d × 5.200)</span><b class="tnum">{fmt(forcar_par(estoque_total + d_res * 5200.0))} t</b></div>'
+    f'<div class="row"><span>🎯 Volume Total a Expedir (Meta {fmt(meta_est_ano)} t)</span><b class="tnum" style="color:#38bdf8;">{fmt(forcar_par(vol_total_expedir))} t</b></div>'
+    f'<div class="row"><span>📉 Absorvido em Domingos + Segundas</span><b class="tnum" style="color:#FF9F1C;">− {fmt(forcar_par(cap_dom_seg))} t</b></div>'
+    f'<div class="row"><span>🚚 Saldo p/ Terça a Sábado ({n_ter_sab}d)</span><b class="tnum" style="color:#00FF7F;">{fmt(forcar_par(vol_rest_ter_sab))} t</b></div>'
+    f'<div class="row"><span>📐 Média Linear Referência ({d_res}d)</span><b class="tnum" style="color:#94a3b8;">{fmt(mdc)} t/dia</b></div>'
+    f'</div></div></div>'
 )
 
 # ==============================================================================
-# 🖥️ MONTAGEM DO LAYOUT PRINCIPAL (SIDEBAR + TOPBAR + 3 FILEIRAS + MODAIS)
+# 🖥️ MONTAGEM DO LAYOUT PRINCIPAL (SIDEBAR + TOPBAR + 12 CARDS + MODAIS)
 # ==============================================================================
-menu_c = [
+menu_oper = [
     ("sec-topo", "🏠", "Início", True),
-    ("md-prod", "🏭", "Produção", False),
-    ("md-exp", "🚚", "Expedição", False),
-    ("md-patio", "🏢", "Pátio", False),
-    ("md-frota", "🚜", "Disponib. Equip.", False),
-    ("md-prev", "🔧", "Preventiva", False),
-    ("md-baf", "🩺", "Bafômetro", False),
-    ("md-ped", "📑", "Pedidos", False),
-    ("md-est", "📦", "Estoque", False),
-    ("md-ano", "📈", "Relatórios", False),
+    ("md-prod", "🏭", "Produção Hoje", False),
+    ("md-est", "📦", "Estoque Físico", False),
+    ("md-exp", "🚚", "Expedição Hoje", False),
+    ("md-ped", "📑", "Pedidos ZLE087", False),
+    ("md-patio", "🏗️", "Pátio Atual", False),
+    ("md-ano", "📊", "Evolução / Anual", False),
+    ("md-prod", "⚖️", "Plano Hoje (PCP)", False),
+    ("md-mes", "📈", "Plano Mês / Turnos", False),
+    ("md-baf", "🩺", "Pessoal + Bafômetro", False),
 ]
-links_c = "".join(
-    f'<a href="#{i}" class="{"on" if on else ""}"><span class="nav-ico">{ic}</span><span>{nm}</span></a>'
-    for i, ic, nm, on in menu_c
+menu_manut = [
+    ("md-frota", "🚜", "Disponib. Equipamentos"),
+    ("md-prev", "🔧", "Preventiva & Inspeção"),
+    ("md-glp", "⛽", "Consumo de GLP"),
+]
+links_c = (
+    "".join(f'<a href="#{i}" class="{"on" if on else ""}"><span class="nav-ico">{ic}</span><span>{nm}</span></a>' for i, ic, nm, on in menu_oper)
+    + '<div class="sb-sep">MANUTENÇÃO</div>'
+    + "".join(f'<a href="#{i}" class="nav-manut"><span class="nav-ico">{ic}</span><span>{nm}</span></a>' for i, ic, nm in menu_manut)
 )
-
-logo_eldorado_html = carregar_logo_eldorado_html()
 
 sidebar_c = f"""
 <aside class="sb">
   <div class="sb-logo">
-    <div class="sb-eldorado">{logo_eldorado_html}</div>
+    <div class="sb-eldorado"><img src="{LOGO_ELDORADO_URL}" alt="Eldorado Brasil"></div>
     <div class="sb-brand-div"></div>
     <div class="sb-alove">
       <img src="{LOGO_ALOVE_URL}" alt="A.L.O.V.E.">
@@ -2384,70 +2453,75 @@ header_c = f"""
 </div>
 """
 
-# FILEIRA 1: 5 KPIs SUPERIORES (AGRUPAMENTO ESTRATÉGICO POR DOMÍNIO)
+# FILEIRA 1 (TOPO — 5 KPIs: Produção Hoje + 4 Linhas | Estoque Físico | Expedição Hoje | Pedidos ZLE087 | Pátio Atual)
+chips_linhas_kpi = '<div class="kpi-lin-grid">' + "".join(
+    f'<span class="lin-chip" style="color:{status_linhas[l]["cor"]};background:{status_linhas[l]["bg"]};" title="Linha {l}: {status_linhas[l]["status"]} ({fmt(status_linhas[l]["ton"])} t)">L{l} ●</span>'
+    for l in ["A", "B", "C", "D"]
+) + '</div>'
+
+kpi_prod_card = (
+    f'<a class="pn kpi tile" href="#md-prod" style="--c:#38bdf8;"><span class="exp">⤢</span>'
+    f'<div class="l"><span>🏭</span>Produção Hoje</div>'
+    f'<div class="kpi-prod-split">'
+    f'<div style="min-width:0;"><div class="v">{fmt(prod_hoje_calc)} <span>t</span></div>'
+    f'<div class="s">Prev. 24h: {fmt(prev_prod)} t</div></div>'
+    f'{chips_linhas_kpi}'
+    f'</div>'
+    f'<div class="bar"><div style="width:{pct_prod:.0f}%"></div></div></a>'
+)
+
 kpis_c = (
-    ktile("md-prod", "Produção Hoje", "🏭", fmt(prod_hoje_calc), "t", f"Prev. 24h: {fmt(prev_prod)} t", "#38bdf8", pct_prod) +
+    kpi_prod_card +
+    ktile("md-est", "Estoque Físico", "📦", fmt(estoque_total), "t", f"{pct_ocup:.0f}% de 25k • EQ {pct_on:.0f}%", "#00FF7F", pct_ocup) +
     ktile("md-exp", "Expedição Hoje", "🚚", fmt(vol_hoje), "t", f"Prev. 24h: {fmt(prev_carr)} t", "#00D672", pct_prog) +
-    ktile("md-patio", "Pátio Atual", "🏗️", fmt(vol_patio_disponivel), "t", f"{total_veiculos_fisicos} veículos físicos", "#FF9F1C") +
-    ktile("md-baf", "Bafômetro", "🩺", f"{conf_baf:.0f}", "%", f"{len(lst_pend)} pendências", cor_baf, conf_baf) +
-    ktile("md-frota", "Disponib. Equipamentos", "🚜", f"{disp_frota:.0f}", "%", f"{total_online}/{total_frota} disp. • {total_offline} manut.", "#a78bfa", disp_frota)
+    ktile("md-ped", "Pedidos ZLE087", "📑", fmt(tot_saldo_geral), "t", f"Tr:{len(pedidos_transf)} • MI:{len(pedidos_mi)} • {n_fim} fim", "#38a9ff") +
+    ktile("md-patio", "Pátio Atual", "🏗️", fmt(vol_patio_disponivel), "t", f"{total_veiculos_fisicos} físicos • {dados_patio['PR']['veiculos']} prog.", "#FF9F1C")
 )
 
-# FILEIRA 2: EVOLUÇÃO OPERACIONAL | STATUS DA OPERAÇÃO | INDICADORES PRINCIPAIS
-grafico_tile = tile("md-exp", "Evolução Operacional", "📊", f'<div class="chart-wrap">{grafico}</div>', extra_hd=leg_inline)
-status_tile = box("Status da Operação", "🚚", st_html)
-ind_tile = box("Indicadores Principais", "🎯", ind_html)
+# FILEIRA 2 (MEIO — Evolução Operacional Interativa | Plano vs Carregado Hoje PCP/PCE | Plano vs Carregado Mês)
+evol_slot = '<div class="pn" id="evol-slot" style="border-color:rgba(0,214,114,0.22);padding:0;"></div>'
 
-# FILEIRA 3: OS 4 CARDS INFERIORES (PROD vs EXP, PEDIDOS, ESTOQUE, PREVENTIVA & INSPEÇÃO)
-n_fim = sum(1 for i in pedidos_transf + pedidos_mi if i["is_fim"])
-ped_tile = tile(
-    "md-ped", "Pedidos ZLE087", "📑",
-    f'<div class="big">{fmt(tot_saldo_geral)} <span>t pendentes</span></div>'
+# FILEIRA 3 (RODAPÉ — Pessoal + Bafômetro | [MANUTENÇÃO] Disponib. Equip. | Preventiva & Insp. | Consumo de GLP)
+baf_card_corpo = (
+    f'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">'
+    f'<div class="big tnum" style="margin:0;color:{cor_baf};">{conf_baf:.0f}% <span>conformidade</span></div>'
+    f'{pill(f"TURNO {turno_op_letra}", "#00FF7F" if not turno_op_folga else "#FF9F1C")}'
+    f'</div>'
+    f'<div class="bar" style="--c:{cor_baf};height:5px;margin:4px 0;"><div style="width:{conf_baf:.0f}%"></div></div>'
     f'<div class="spread-rows">'
-    f'<div class="row"><span>🚛 Transf. ({len(pedidos_transf)})</span><b>{fmt(tot_saldo_transf)} t</b></div>'
-    f'<div class="row"><span>🏢 MI/LATAM ({len(pedidos_mi)})</span><b>{fmt(tot_saldo_mi)} t</b></div>'
-    f'<div class="row"><span>⚠️ Fim de pedido</span><b style="color:{"#FF2E2E" if n_fim else "#00D672"};">{n_fim}</b></div>'
-    f'</div>',
-    "rgba(0, 132, 255, 0.28)"
+    f'<div class="row"><span>🕒 Janela / Efetivo</span><b>{turno_op_janela} • {total_baf} colab.</b></div>'
+    f'<div class="row"><span>🚨 Pendentes</span><b style="color:{"#E74C3C" if lst_pend else "#00D672"};">{len(lst_pend)}</b></div>'
+    f'<div class="row"><span>🔄 Trocas / Aprov.</span><b><span style="color:#38bdf8;">{len(lst_troca)}</span> / <span style="color:#00D672;">{len(lst_ok)}</span></b></div>'
+    f'</div>'
 )
+baf_tile = tile("md-baf", "Pessoal + Bafômetro", "🩺", baf_card_corpo, cor_baf)
 
-est_tile = tile(
-    "md-est", "Estoque Físico", "📦",
-    f'<div class="big">{fmt(estoque_total)} <span>t • {pct_ocup:.0f}% de {fmt(CAPACIDADE_MAX_ARMAZEM)} t</span></div>'
-    f'<div class="bar" style="--c:#00FF7F;height:5px;margin:0 0 4px 0;"><div style="width:{pct_ocup:.1f}%"></div></div>'
+emp_off_tags = ", ".join(e["tag"].replace("90-", "") for e in emp_offline[:3]) if emp_offline else "Todas operando"
+frota_card_corpo = (
+    f'<div class="big tnum" style="color:#FF9F1C;">{disp_frota:.0f}% <span>empilhadeiras ({total_emp_on}/{total_emp})</span></div>'
+    f'<div class="bar" style="--c:#FF9F1C;height:5px;margin:2px 0 4px 0;"><div style="width:{disp_frota:.0f}%"></div></div>'
     f'<div class="spread-rows">'
-    f'<div class="row"><span style="color:#00FF7F;">● On-grade</span><b>{fmt(tot_on)} t ({pct_on:.0f}%)</b></div>'
-    f'<div class="row"><span style="color:#FF8C00;">● Off-grade</span><b>{fmt(tot_off)} t ({pct_off:.0f}%)</b></div>'
-    f'<div class="row"><span>📐 Capacidade livre</span><b style="color:#94a3b8;">{fmt(forcar_par(max(0.0, CAPACIDADE_MAX_ARMAZEM - estoque_total)))} t</b></div>'
-    f'</div>',
-    "rgba(0, 255, 127, 0.26)"
+    f'<div class="row"><span>🟢 Empilhadeiras Online</span><b style="color:#00D672;">{total_emp_on} / {total_emp}</b></div>'
+    f'<div class="row"><span>🔴 Indisponíveis</span><b style="color:{"#E74C3C" if total_emp_off else "#00D672"};">{total_emp_off} ({esc(emp_off_tags)})</b></div>'
+    f'<div class="row"><span>📦 Frota Total Ativa</span><b>{total_online} / {total_frota} equip.</b></div>'
+    f'</div>'
 )
+frota_tile = tile("md-frota", "Disponib. Equipamentos", "🚜", frota_card_corpo, manut=True)
+prev_tile = tile("md-prev", "Preventiva & Inspeção", "🔧", prev_card_corpo, manut=True)
+glp_tile = tile("md-glp", "Consumo de GLP", "⛽", glp_card_corpo, manut=True)
 
-tv_curto = f"+{fmt(df_pc)} t ({'Exp.' if exp_supera else 'Prod.'})"
-ano_tile = tile(
-    "md-ano", "Produção vs Expedição", "📊",
-    f'<div class="spread-rows">'
-    f'<div class="row"><span style="color:#38bdf8;">Expedição anual</span><b>{fmt(ca_at)} t</b></div>'
-    f'<div class="row"><span style="color:#00D672;">Produção anual</span><b>{fmt(pa_at)} t</b></div>'
-    f'<div class="row"><span>Variação</span><b style="color:{cv};">{tv_curto}</b></div>'
-    f'<div class="row"><span>Meta diária</span><b style="color:#FFD600;">{fmt(mdc)} t/d</b></div>'
-    f'</div>',
-    "rgba(56, 189, 248, 0.28)"
-)
-
-cor_borda_prev = "rgba(231, 76, 60, 0.42)" if qtd_prev_crit > 0 else ("rgba(255, 214, 0, 0.38)" if qtd_prev_atenc > 0 else "rgba(0, 214, 114, 0.28)")
-prev_tile = tile("md-prev", "Preventiva & Inspeção", "🔧", prev_card_corpo, cor_borda_prev)
-
-# MODAIS EXECUTIVOS COMPACTOS E PANORÂMICOS
+# MODAIS EXECUTIVOS
 modais = (
     modal("md-prod", "Produção de Celulose", "🏭", prod_resumo + prod_html, "rgba(255, 214, 0, 0.38)", sec_id="sec-prod") +
-    modal("md-exp", "Expedição Realizada", "🚚", exp_html, "rgba(0, 214, 114, 0.42)", sec_id="sec-exp") +
-    modal("md-patio", "Pátio da Fábrica", "🏭", patio_resumo + patio_html, "rgba(56, 169, 255, 0.40)", txt_pat, sec_id="sec-patio") +
-    modal("md-frota", "Disponibilidade de Equipamentos", "🚜", fr_html, "rgba(167, 139, 250, 0.45)", txt_prev, sec_id="sec-frota") +
-    modal("md-prev", "Gestão de Preventiva & Inspeção", "🔧", prev_modal_html, "rgba(255, 159, 28, 0.45)", txt_base_prev, sec_id="sec-prev") +
-    modal("md-baf", "Auditoria Bafômetro (H&S)", "🩺", baf_html, cor_baf, txt_baf, sec_id="sec-baf") +
-    modal("md-ped", "Análise de Pedidos (ZLE087)", "📑", ped_html, "rgba(0, 132, 255, 0.42)", txt_ped) +
     modal("md-est", "Estoque Físico no Armazém", "📦", est_html, "rgba(0, 255, 127, 0.38)", txt_est, sec_id="sec-est", box_cls="md-wide-est") +
+    modal("md-exp", "Expedição Realizada", "🚚", exp_html, "rgba(0, 214, 114, 0.42)", sec_id="sec-exp") +
+    modal("md-ped", "Análise de Pedidos (ZLE087)", "📑", ped_html, "rgba(0, 132, 255, 0.42)", txt_ped) +
+    modal("md-patio", "Pátio da Fábrica", "🏭", patio_resumo + patio_html, "rgba(56, 169, 255, 0.40)", txt_pat, sec_id="sec-patio") +
+    modal("md-mes", f"Plano vs Carregado Mês ({lbl_mes_atual})", "📈", mes_modal_html, "rgba(0, 214, 114, 0.42)", sec_id="sec-mes", box_cls="md-wide-std") +
+    modal("md-baf", "Pessoal + Auditoria Bafômetro (H&S)", "🩺", baf_html, cor_baf, txt_baf, sec_id="sec-baf", box_cls="md-wide-std") +
+    modal("md-frota", "Disponibilidade de Equipamentos", "🚜", fr_html, "rgba(255, 159, 28, 0.50)", txt_prev, sec_id="sec-frota", box_cls="md-wide-std", manut=True) +
+    modal("md-prev", "Gestão de Preventiva & Inspeção", "🔧", prev_modal_html, "rgba(255, 159, 28, 0.50)", txt_base_prev, sec_id="sec-prev", manut=True) +
+    modal("md-glp", "Consumo de GLP — Frota", "⛽", glp_modal_html, "rgba(255, 159, 28, 0.50)", esc(glp_atual["mes"]), sec_id="sec-glp", box_cls="md-wide-std", manut=True) +
     modal("md-ano", "Comparativo Produção vs Expedição", "📊", ano_html, "rgba(56, 189, 248, 0.40)", txt_ano, sec_id="sec-ano", box_cls="md-wide-ano")
 )
 
@@ -2469,11 +2543,13 @@ render_html(f"""
   <main class="dash">
     {header_c}
     <section class="r2">{kpis_c}</section>
-    <section class="r3">{grafico_tile}{status_tile}{ind_tile}</section>
-    <section class="r4">{ano_tile}{ped_tile}{est_tile}{prev_tile}</section>
+    <section class="r3">{evol_slot}{pcp_pce_card}{mes_tile}</section>
+    <section class="r4">{baf_tile}{frota_tile}{prev_tile}{glp_tile}</section>
   </main>
 </div>
 {modais}
 {splash_c}
 <div class="st-badge-shield" aria-hidden="true"></div>
 """)
+
+components.html(EVOL_WIDGET_HTML, height=340, scrolling=False)
