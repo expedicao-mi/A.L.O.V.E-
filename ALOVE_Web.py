@@ -1510,14 +1510,9 @@ iframe[data-testid="stIFrame"] { width: 100% !important; height: 100% !important
 @keyframes scanBeam { 0% { transform: translateX(-130%) skewX(-22deg); } 55%, 100% { transform: translateX(260%) skewX(-22deg); } }
 .hd { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; background: linear-gradient(90deg, #091322 0%, #0b1c24 50%, #091322 100%); border: 1px solid rgba(0, 214, 114, 0.22); border-radius: 12px; padding: 0 14px; min-height: 0; height: 100%; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }
 .hd-left { justify-self: start; display: flex; align-items: center; min-width: 0; }
-.hd-tech-badge { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 9px; padding: 6px 13px; border-radius: 9px; background: linear-gradient(90deg, rgba(0, 214, 114, 0.13) 0%, rgba(6, 15, 25, 0.92) 100%); border: 1px solid rgba(0, 214, 114, 0.42); box-shadow: 0 0 16px rgba(0, 214, 114, 0.14), inset 0 0 10px rgba(0, 214, 114, 0.06); }
-.hd-tech-badge::after { content: ""; position: absolute; top: 0; left: 0; width: 45%; height: 100%; background: linear-gradient(90deg, transparent, rgba(0, 255, 127, 0.20), transparent); animation: scanBeam 4.2s ease-in-out infinite; pointer-events: none; }
-.hd-beacon { width: 9px; height: 9px; border-radius: 50%; background: #00FF7F; flex-shrink: 0; animation: pulseBeacon 2s infinite; }
-.hd-tech-txt { font-family: 'JetBrains Mono', monospace; font-size: clamp(0.66rem, 0.86vw, 0.77rem); font-weight: 800; letter-spacing: 0.75px; color: #f8fafc; white-space: nowrap; }
-.hd-tech-txt span { color: #00FF7F; }
-.hd-center { justify-self: center; display: flex; align-items: center; gap: 10px; color: #f1f5f9; font-size: clamp(0.8rem, 1.18vw, 0.94rem); font-weight: 700; letter-spacing: 0.35px; text-align: center; white-space: nowrap; }
-.hd-center::before, .hd-center::after { content: ""; width: 18px; height: 1px; background: linear-gradient(90deg, transparent, rgba(0, 214, 114, 0.55)); }
-.hd-center::after { background: linear-gradient(90deg, rgba(0, 214, 114, 0.55), transparent); }
+.hd-center { justify-self: center; display: flex; align-items: center; min-width: 0; }
+.hd-clima-btn { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 9px; background: rgba(6, 11, 20, 0.78); border: 1px solid rgba(56, 189, 248, 0.35); color: #f8fafc !important; text-decoration: none !important; font-size: 0.72rem; font-weight: 700; white-space: nowrap; transition: all 0.15s ease; }
+.hd-clima-btn:hover { border-color: #00D672; background: rgba(0, 214, 114, 0.10); }
 .hd-right-wrap { justify-self: end; display: flex; align-items: center; gap: 8px; }
 .hd-shift-pill { display: flex; align-items: center; gap: 7px; background: linear-gradient(180deg, rgba(0, 214, 114, 0.14) 0%, rgba(6, 14, 24, 0.9) 100%); border: 1px solid rgba(0, 214, 114, 0.42); border-radius: 9px; padding: 4px 10px; white-space: nowrap; }
 .hd-shift-lbl { display: block; color: #94a3b8; font-size: 0.55rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; line-height: 1.1; }
@@ -2223,8 +2218,13 @@ function renderChart(hoverXh, hoverPos){{
     if(vh !== null || vo !== null || vp !== null){{
       let rows = `<div class="tip-t">⏱️ Horário: ${{fmtH(hoverXh)}}</div>`;
       if(vh !== null) rows += `<div class="tip-r"><span style="color:#00FF7F;font-weight:700;">● Hoje</span><b>${{fmtT(vh)}} t</b></div>`;
-      if(vp !== null) rows += `<div class="tip-r"><span style="color:#ffffff;font-weight:700;">┄ Projeção</span><b>${{fmtT(vp)}} t</b></div>`;
-      if(vo !== null) rows += `<div class="tip-r"><span style="color:#38bdf8;font-weight:700;">● Ontem</span><b>${{fmtT(vo)}} t</b></div>`;
+    if(vo !== null) rows += `<div class="tip-r"><span style="color:#38bdf8;font-weight:700;">● Ontem</span><b>${{fmtT(vo)}} t</b></div>`;
+    if(vh !== null && vo !== null){{
+      const difVol = Math.round(vh - vo);
+      const difCor = difVol >= 0 ? '#00D672' : '#FF9F1C';
+      rows += `<div class="tip-r" style="border-top:1px dashed rgba(148,163,184,0.2);padding-top:2px;margin-top:2px;"><span style="color:#cbd5e1;font-weight:700;">Dif. (Hoje−Ontem)</span><b style="color:${{difCor}};">${{difVol >= 0 ? '+' : ''}}${{fmtT(difVol)}} t</b></div>`;
+    }}
+    if(vp !== null) rows += `<div class="tip-r"><span style="color:#ffffff;font-weight:700;">┄ Projeção</span><b>${{fmtT(vp)}} t</b></div>`;
       tip.innerHTML = rows;
       tip.style.display = 'block';
       const br = body.getBoundingClientRect();
@@ -3482,15 +3482,55 @@ sidebar_c = f"""
 </aside>
 """
 
+@st.cache_data(ttl=1800)
+def obter_clima_web_tl():
+    try:
+        url_w = (
+            "https://api.open-meteo.com/v1/forecast?"
+            "latitude=-20.7849&longitude=-51.7007"
+            "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day"
+            "&hourly=temperature_2m,precipitation_probability,weather_code,is_day"
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset"
+            "&timezone=America%2FCampo_Grande&forecast_days=5"
+        )
+        r = requests.get(url_w, timeout=4).json()
+        cur = r.get("current", {})
+        temp_v = int(round(float(cur.get("temperature_2m", 0))))
+        umid_v = int(round(float(cur.get("relative_humidity_2m", 0))))
+        vento_v = int(round(float(cur.get("wind_speed_10m", 0))))
+        cod_v = int(cur.get("weather_code", 0))
+        ico_v = "☀️" if cod_v == 0 else ("🌧️" if cod_v in [51, 53, 55, 61, 63, 65, 80, 81, 82, 95, 96, 99] else "☁️")
+        desc_v = "Chuva / Pancadas" if ico_v == "🌧️" else ("Céu Limpo" if ico_v == "☀️" else "Nublado")
+        return {"temp": f"{temp_v}°C", "ico": ico_v, "desc": desc_v, "umid": f"{umid_v}%", "vento": f"{vento_v} km/h"}
+    except Exception:
+        return {"temp": "--°C", "ico": "☁️", "desc": "Indisponível", "umid": "--%", "vento": "-- km/h"}
+
+
+clima_web_tl = obter_clima_web_tl()
+clima_modal_html = (
+    f'<div class="cols" style="margin-bottom:10px;">'
+    f'<div class="mini"><div class="a">Três Lagoas - MS</div><div class="b" style="color:#00D672;">{esc(clima_web_tl["ico"])} {esc(clima_web_tl["temp"])}</div><div style="font-size:.66rem;color:#cbd5e1;">{esc(clima_web_tl["desc"])}</div></div>'
+    f'<div class="mini"><div class="a">Umidade</div><div class="b" style="color:#38bdf8;">{esc(clima_web_tl["umid"])}</div></div>'
+    f'<div class="mini"><div class="a">Vento</div><div class="b" style="color:#FFD600;">{esc(clima_web_tl["vento"])}</div></div>'
+    f'</div>'
+    f'<div class="dest-empty-bar"><span>⚠️ Alerta pátio: acompanhar chuva/vento para enlonamento e segurança das cargas.</span></div>'
+)
+
 header_c = f"""
 <div class="hd">
   <div class="hd-left">
+    <a class="hd-clima-btn" href="#md-clima" title="Ver detalhes do clima em Três Lagoas - MS">
+      <span>{esc(clima_web_tl["ico"])}</span>
+      <span>Três Lagoas</span>
+      <b class="tnum" style="color:#00FF7F;">{esc(clima_web_tl["temp"])}</b>
+    </a>
+  </div>
+  <div class="hd-center">
     <div class="hd-tech-badge">
       <span class="hd-beacon"></span>
-      <span class="hd-tech-txt"><span>A.L.O.V.E.</span> &bull; CENTRO DE CONTROLE</span>
+      <span class="hd-tech-txt"><span>A.L.O.V.E</span> &bull; CENTRO DE CONTROLE</span>
     </div>
   </div>
-  <div class="hd-center">Assistente Logístico Virtual da Expedição</div>
   <div class="hd-right-wrap">
     <div class="hd-shift-pill">
       <div>
@@ -3663,7 +3703,8 @@ modais = (
     modal("md-frota", "Disponibilidade de Equipamentos", "🚜", fr_html, "rgba(255, 214, 0, 0.55)", txt_prev, sec_id="sec-frota", box_cls="md-wide-std", manut=True) +
     modal("md-prev", "Gestão de Preventiva & Inspeção", "🔧", prev_modal_html, "rgba(255, 214, 0, 0.55)", txt_base_prev, sec_id="sec-prev", manut=True) +
     modal("md-glp", "Consumo de GLP — Frota", "⛽", glp_modal_html, "rgba(255, 214, 0, 0.55)", esc(glp_atual["mes"]), sec_id="sec-glp", box_cls="md-wide-ano", manut=True) +
-    modal("md-ano", "Meta Anual — Produção vs Expedição", "🎯", ano_html, "rgba(56, 189, 248, 0.40)", txt_ano, sec_id="sec-ano", box_cls="md-wide-ano")
+    modal("md-ano", "Meta Anual — Produção vs Expedição", "🎯", ano_html, "rgba(56, 189, 248, 0.40)", txt_ano, sec_id="sec-ano", box_cls="md-wide-ano") +
+    modal("md-clima", "Clima • Três Lagoas - MS", clima_web_tl["ico"], clima_modal_html, "rgba(0, 214, 114, 0.42)", sec_id="sec-clima")
 )
 
 splash_c = """
