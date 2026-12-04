@@ -1949,7 +1949,50 @@ def svg_donut(segments, center_top, center_sub="", size=98, stroke=12, top_color
 # ---------- WIDGET INTERATIVO EVOLUÇÃO OPERACIONAL (CURVA HORÁRIA — components.v1.html) ----------
 sh_pts = serie_expedicao(hoje_date) if lins_exp else [(0.0, 0)]
 so_pts = serie_expedicao(ontem_date) if lins_exp else [(0.0, 0)]
-evol_payload_json = json.dumps({"hoje": sh_pts, "ontem": so_pts}, ensure_ascii=False)
+def _gerar_projecao_branca(sh_list, vol_atual, prev_24h, dt_ref):
+    # Calcula ritmo base e aplica redução nas janelas de troca de turno / refeição até 24h
+    h_fim = sh_list[-1][0] if sh_list else max(0.0, dt_ref.hour + dt_ref.minute / 60.0)
+    v_fim = float(sh_list[-1][1]) if sh_list else float(vol_atual or 0.0)
+    meta_24h = float(prev_24h or vol_atual or 0.0)
+    if meta_24h < v_fim:
+        meta_24h = v_fim
+    if h_fim >= 23.95:
+        return [[round(h_fim, 4), int(round(v_fim))]]
+
+    # Janelas de redução (troca de turno ~00h/08h/16h e refeições ~04h/12h/20h)
+    janelas_pausa = [
+        (0.0, 0.5, 0.35), (7.5, 8.25, 0.35), (15.5, 16.25, 0.35), (23.5, 24.0, 0.35),
+        (3.8, 4.3, 0.65), (11.8, 12.5, 0.65), (19.8, 20.4, 0.65),
+    ]
+    step_h = 0.25
+    cur_h = h_fim
+    pesos = []
+    while cur_h < 24.0:
+        nxt_h = min(24.0, cur_h + step_h)
+        mid_h = (cur_h + nxt_h) / 2.0
+        fator = 1.0
+        if dt_ref.weekday() in [6, 0] and mid_h < 8.0:
+            fator = 0.0
+        else:
+            for ini_j, fim_j, mult_j in janelas_pausa:
+                if ini_j <= mid_h <= fim_j:
+                    fator = min(fator, mult_j)
+        pesos.append((cur_h, nxt_h, (nxt_h - cur_h) * fator))
+        cur_h = nxt_h
+
+    soma_pesos = sum(p[2] for p in pesos)
+    saldo_rest = max(0.0, meta_24h - v_fim)
+    pts_proj = [[round(h_fim, 4), int(round(v_fim))]]
+    acum = v_fim
+    for _, nxt_h, w in pesos:
+        if soma_pesos > 0:
+            acum += saldo_rest * (w / soma_pesos)
+        pts_proj.append([round(nxt_h, 4), int(round(acum))])
+    return pts_proj
+
+
+proj_pts = _gerar_projecao_branca(sh_pts, vol_hoje, prev_carr, agora_br)
+evol_payload_json = json.dumps({"hoje": sh_pts, "ontem": so_pts, "proj": proj_pts}, ensure_ascii=False)
 
 EVOL_WIDGET_HTML = f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
@@ -1965,11 +2008,12 @@ html,body{{width:100%;height:100%;overflow:hidden;background:#09101c;font-family
 .seg button:hover{{color:#fff;}}
 .seg button.on{{background:rgba(0,214,114,0.20);border-color:rgba(0,214,114,0.52);color:#00FF7F;}}
 .seg button.on-blue{{background:rgba(56,189,248,0.20);border-color:rgba(56,189,248,0.55);color:#38bdf8;}}
+.seg button.on-white{{background:rgba(248,250,252,0.18);border-color:rgba(248,250,252,0.55);color:#ffffff;}}
 .btn-exp{{color:#64748b;background:transparent;border:none;font-size:13px;cursor:pointer;padding:0 2px;line-height:1;}}
 .btn-exp:hover{{color:#00D672;}}
 .body{{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;}}
-svg#chart{{width:100%;height:100%;display:block;cursor:crosshair;}}
-.tip{{position:absolute;pointer-events:none;display:none;z-index:20;background:rgba(6,11,20,0.96);border:1px solid rgba(0,214,114,0.52);border-radius:8px;padding:6px 9px;box-shadow:0 8px 24px rgba(0,0,0,0.7);font-size:11px;min-width:138px;}}
+svg#chart{{width:100%;height:100%;display:block;cursor:crosshair;shape-rendering:geometricPrecision;}}
+.tip{{position:absolute;pointer-events:none;display:none;z-index:20;background:rgba(6,11,20,0.96);border:1px solid rgba(0,214,114,0.52);border-radius:8px;padding:6px 9px;box-shadow:0 8px 24px rgba(0,0,0,0.7);font-size:11px;min-width:146px;}}
 .tip-t{{font-family:'JetBrains Mono',monospace;font-size:10px;color:#94a3b8;font-weight:700;margin-bottom:3px;border-bottom:1px solid rgba(148,163,184,0.16);padding-bottom:2px;}}
 .tip-r{{display:flex;justify-content:space-between;align-items:center;gap:10px;font-variant-numeric:tabular-nums;margin-top:2px;}}
 </style></head><body>
@@ -1981,18 +2025,20 @@ svg#chart{{width:100%;height:100%;display:block;cursor:crosshair;}}
         <button id="bBoth" class="on" onclick="setFilter('both')">Ambos</button>
         <button id="bHoje" onclick="setFilter('hoje')">Hoje</button>
         <button id="bOntem" onclick="setFilter('ontem')">Ontem (D-1)</button>
+        <button id="bProj" class="on-white" onclick="toggleProj()">Proj. 24h</button>
       </div>
       <button class="btn-exp" title="Abrir modal Expedição" onclick="openExp()">⤢</button>
     </div>
   </div>
   <div class="body" id="chartBody">
-    <svg id="chart" viewBox="0 0 720 240" preserveAspectRatio="none"></svg>
+    <svg id="chart" preserveAspectRatio="xMidYMid meet"></svg>
     <div class="tip" id="tip"></div>
   </div>
 </div>
 <script>
 const DATA = {evol_payload_json};
 let curFilter = 'both';
+let showProj = true;
 
 function fmtT(n){{ return Math.round(n).toString().replace(/\\B(?=(\\d{{3}})+(?!\\d))/g, '.'); }}
 function fmtH(h){{ const hh = Math.floor(h), mm = Math.min(59, Math.round((h - hh)*60)); return String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0'); }}
@@ -2013,11 +2059,18 @@ function interp(pts, xh){{
 
 function renderChart(){{
   const svg = document.getElementById('chart');
-  const W=720, H=240, L=44, R=14, T=12, B=24;
-  const sh = DATA.hoje || [[0,0]], so = DATA.ontem || [[0,0]];
+  const body = document.getElementById('chartBody');
+  const rcBox = body ? body.getBoundingClientRect() : {{ width: 720, height: 240 }};
+  const W = Math.max(320, Math.round(rcBox.width || 720));
+  const H = Math.max(150, Math.round(rcBox.height || 240));
+  svg.setAttribute('viewBox', `0 0 ${{W}} ${{H}}`);
+
+  const L=44, R=14, T=10, B=22;
+  const sh = DATA.hoje || [[0,0]], so = DATA.ontem || [[0,0]], sp = DATA.proj || [];
   let vals = [1000];
   if(curFilter==='both' || curFilter==='hoje') vals = vals.concat(sh.map(p=>p[1]));
   if(curFilter==='both' || curFilter==='ontem') vals = vals.concat(so.map(p=>p[1]));
+  if(showProj && sp.length) vals = vals.concat(sp.map(p=>p[1]));
   let ymax = Math.max(...vals);
   const step = ymax <= 6000 ? 1000 : 2000;
   ymax = (Math.floor(ymax/step)+1)*step;
@@ -2025,7 +2078,7 @@ function renderChart(){{
   const px = h => L + (h/24)*(W-L-R);
   const py = v => T + (H-T-B)*(1 - v/ymax);
 
-  let s = '<defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00D672" stop-opacity="0.32"/><stop offset="100%" stop-color="#00D672" stop-opacity="0.01"/></linearGradient></defs>';
+  let s = '<defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00D672" stop-opacity="0.30"/><stop offset="100%" stop-color="#00D672" stop-opacity="0.01"/></linearGradient></defs>';
   for(let v=0; v<=ymax; v+=step){{
     const y = py(v);
     s += `<line x1="${{L}}" x2="${{W-R}}" y1="${{y.toFixed(1)}}" y2="${{y.toFixed(1)}}" stroke="#16243a" stroke-dasharray="3 3"/>`;
@@ -2033,23 +2086,28 @@ function renderChart(){{
   }}
   for(let h=0; h<=24; h+=4){{
     const x = px(h);
-    s += `<text x="${{x.toFixed(1)}}" y="${{H-6}}" fill="#94a3b8" font-size="10.5" font-weight="600" text-anchor="middle">${{String(h).padStart(2,'0')}}h</text>`;
+    s += `<text x="${{x.toFixed(1)}}" y="${{H-5}}" fill="#94a3b8" font-size="10.5" font-weight="600" text-anchor="middle">${{String(h).padStart(2,'0')}}h</text>`;
   }}
   if((curFilter==='both' || curFilter==='ontem') && so.length>1){{
     const po = so.map(p=>`${{px(p[0]).toFixed(1)}},${{py(p[1]).toFixed(1)}}`).join(' ');
-    s += `<polyline points="${{po}}" fill="none" stroke="#38bdf8" stroke-width="2.1" stroke-dasharray="5 4"/>`;
+    s += `<polyline points="${{po}}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4"/>`;
   }}
   if((curFilter==='both' || curFilter==='hoje') && sh.length>1){{
     const ph = sh.map(p=>`${{px(p[0]).toFixed(1)}},${{py(p[1]).toFixed(1)}}`).join(' ');
     const last = sh[sh.length-1];
     const area = `${{ph}} ${{px(last[0]).toFixed(1)}},${{py(0).toFixed(1)}} ${{px(0).toFixed(1)}},${{py(0).toFixed(1)}}`;
     s += `<polygon points="${{area}}" fill="url(#gArea)"/>`;
-    s += `<polyline points="${{ph}}" fill="none" stroke="#00D672" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`;
-    s += `<circle cx="${{px(last[0]).toFixed(1)}}" cy="${{py(last[1]).toFixed(1)}}" r="4" fill="#00D672" stroke="#060b14" stroke-width="1.5"/>`;
+    s += `<polyline points="${{ph}}" fill="none" stroke="#00D672" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+    s += `<circle cx="${{px(last[0]).toFixed(1)}}" cy="${{py(last[1]).toFixed(1)}}" r="3.8" fill="#00D672" stroke="#060b14" stroke-width="1.5"/>`;
+  }}
+  if(showProj && sp.length>1){{
+    const pp = sp.map(p=>`${{px(p[0]).toFixed(1)}},${{py(p[1]).toFixed(1)}}`).join(' ');
+    s += `<polyline points="${{pp}}" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round"/>`;
   }}
   s += `<line id="gLine" x1="0" x2="0" y1="${{T}}" y2="${{H-B}}" stroke="rgba(248,250,252,0.45)" stroke-width="1.2" stroke-dasharray="3 3" style="display:none"/>`;
-  s += `<circle id="dotH" cx="0" cy="0" r="5" fill="#00FF7F" stroke="#060b14" stroke-width="2" style="display:none"/>`;
-  s += `<circle id="dotO" cx="0" cy="0" r="4.5" fill="#38bdf8" stroke="#060b14" stroke-width="2" style="display:none"/>`;
+  s += `<circle id="dotH" cx="0" cy="0" r="4.5" fill="#00FF7F" stroke="#060b14" stroke-width="1.8" style="display:none"/>`;
+  s += `<circle id="dotO" cx="0" cy="0" r="4" fill="#38bdf8" stroke="#060b14" stroke-width="1.8" style="display:none"/>`;
+  s += `<circle id="dotP" cx="0" cy="0" r="4" fill="#ffffff" stroke="#060b14" stroke-width="1.8" style="display:none"/>`;
   s += `<rect id="hit" x="${{L}}" y="${{T}}" width="${{W-L-R}}" height="${{H-T-B}}" fill="transparent"/>`;
   svg.innerHTML = s;
 
@@ -2057,8 +2115,8 @@ function renderChart(){{
   const gLine = document.getElementById('gLine');
   const dotH = document.getElementById('dotH');
   const dotO = document.getElementById('dotO');
+  const dotP = document.getElementById('dotP');
   const tip = document.getElementById('tip');
-  const body = document.getElementById('chartBody');
 
   hit.onmousemove = function(ev){{
     const rc = svg.getBoundingClientRect();
@@ -2068,27 +2126,25 @@ function renderChart(){{
     gLine.setAttribute('x1', gx); gLine.setAttribute('x2', gx); gLine.style.display = 'block';
     const vh = (curFilter==='both'||curFilter==='hoje') ? interp(sh, xh) : null;
     const vo = (curFilter==='both'||curFilter==='ontem') ? interp(so, xh) : null;
+    const vp = showProj ? interp(sp, xh) : null;
     if(vh !== null){{ dotH.setAttribute('cx', gx); dotH.setAttribute('cy', py(vh)); dotH.style.display='block'; }} else dotH.style.display='none';
     if(vo !== null){{ dotO.setAttribute('cx', gx); dotO.setAttribute('cy', py(vo)); dotO.style.display='block'; }} else dotO.style.display='none';
-    if(vh === null && vo === null){{ tip.style.display='none'; return; }}
+    if(vp !== null){{ dotP.setAttribute('cx', gx); dotP.setAttribute('cy', py(vp)); dotP.style.display='block'; }} else dotP.style.display='none';
+    if(vh === null && vo === null && vp === null){{ tip.style.display='none'; return; }}
     let rows = `<div class="tip-t">⏱️ Horário: ${{fmtH(xh)}}</div>`;
     if(vh !== null) rows += `<div class="tip-r"><span style="color:#00FF7F;font-weight:700;">● Hoje</span><b>${{fmtT(vh)}} t</b></div>`;
+    if(vp !== null) rows += `<div class="tip-r"><span style="color:#ffffff;font-weight:700;">┄ Projeção</span><b>${{fmtT(vp)}} t</b></div>`;
     if(vo !== null) rows += `<div class="tip-r"><span style="color:#38bdf8;font-weight:700;">● Ontem</span><b>${{fmtT(vo)}} t</b></div>`;
-    if(vh !== null && vo !== null){{
-      const d = Math.round(vh - vo);
-      const dc = d >= 0 ? '#00D672' : '#FF9F1C';
-      rows += `<div class="tip-r" style="border-top:1px dashed rgba(148,163,184,0.2);padding-top:2px;margin-top:3px;"><span style="color:#94a3b8;">Dif.</span><b style="color:${{dc}};">${{d>=0?'+':''}}${{fmtT(d)}} t</b></div>`;
-    }}
     tip.innerHTML = rows; tip.style.display = 'block';
     const br = body.getBoundingClientRect();
     let tx = ev.clientX - br.left + 12;
     let ty = ev.clientY - br.top - 16;
-    if(tx + 165 > br.width) tx = ev.clientX - br.left - 168;
+    if(tx + 170 > br.width) tx = ev.clientX - br.left - 174;
     if(ty < 4) ty = 4;
-    if(ty + 86 > br.height) ty = br.height - 88;
+    if(ty + 96 > br.height) ty = br.height - 98;
     tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
   }};
-  hit.onmouseleave = function(){{ gLine.style.display='none'; dotH.style.display='none'; dotO.style.display='none'; tip.style.display='none'; }};
+  hit.onmouseleave = function(){{ gLine.style.display='none'; dotH.style.display='none'; dotO.style.display='none'; dotP.style.display='none'; tip.style.display='none'; }};
 }}
 
 function setFilter(f){{
@@ -2096,6 +2152,12 @@ function setFilter(f){{
   document.getElementById('bBoth').className = f==='both' ? 'on' : '';
   document.getElementById('bHoje').className = f==='hoje' ? 'on' : '';
   document.getElementById('bOntem').className = f==='ontem' ? 'on-blue' : '';
+  renderChart();
+}}
+
+function toggleProj(){{
+  showProj = !showProj;
+  document.getElementById('bProj').className = showProj ? 'on-white' : '';
   renderChart();
 }}
 
@@ -2116,6 +2178,7 @@ function syncSlot(){{
       box.style.setProperty('z-index', '25', 'important');
       fe.style.setProperty('height', r.height + 'px', 'important');
       fe.style.setProperty('width', r.width + 'px', 'important');
+      renderChart();
     }}
   }}catch(e){{}}
 }}
