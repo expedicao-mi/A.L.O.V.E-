@@ -2173,7 +2173,7 @@ planta_armazem_html = (
     + _render_baia_ewm("B02", "B02", "grid-column:2;grid-row:7")
     + _render_baia_ewm("B03", "B03", "grid-column:2;grid-row:8")
     + _render_baia_ewm("B04", "B04 / ARAME", "grid-column:2;grid-row:9")
-    + '<div class="ewm-corridor"><span style="font-size:.66rem;z-index:1;">🚛</span><span class="ewm-corridor-txt">DOCAS • CORREDOR CENTRAL</span><span style="font-size:.66rem;z-index:1;">🚛</span></div>'
+    + '<div class="ewm-corridor"><span style="font-size:.66rem;z-index:1;">🚛</span><span class="ewm-corridor-txt">CARREGAMENTO • CORREDOR CENTRAL</span><span style="font-size:.66rem;z-index:1;">🚛</span></div>'
     + '<div class="ewm-adm">🏢 SALA DE DESCANÇO / ESCRITÓRIO ADM</div>'
     + _render_baia_ewm("C01", "C01 / ESTAC", "grid-column:4;grid-row:2")
     + _render_baia_ewm("C02", "C02", "grid-column:4;grid-row:3")
