@@ -1473,8 +1473,7 @@ CSS_EXECUTIVE = """
 @keyframes scanBeam {0% { transform: translateX(-130%) skewX(-22deg); }55%, 100% { transform: translateX(260%) skewX(-22deg); }
 }.hd { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; background: linear-gradient(90deg, #091322 0%, #0b1c24 50%, #091322 100%); border: 1px solid rgba(0, 214, 114, 0.22); border-radius: 12px; padding: 0 14px; min-height: 0; height: 100%; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }.hd-left { justify-self: start; display: flex; align-items: center; min-width: 0; }.hd-tech-badge { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 9px; padding: 6px 13px; border-radius: 9px; background: linear-gradient(90deg, rgba(0, 214, 114, 0.13) 0%, rgba(6, 15, 25, 0.92) 100%); border: 1px solid rgba(0, 214, 114, 0.42); box-shadow: 0 0 16px rgba(0, 214, 114, 0.14), inset 0 0 10px rgba(0, 214, 114, 0.06); }.hd-tech-badge::after { content: ""; position: absolute; top: 0; left: 0; width: 45%; height: 100%; background: linear-gradient(90deg, transparent, rgba(0, 255, 127, 0.20), transparent); animation: scanBeam 4.2s ease-in-out infinite; pointer-events: none; }.hd-beacon { width: 9px; height: 9px; border-radius: 50%; background: #00FF7F; flex-shrink: 0; animation: pulseBeacon 2s infinite; }.hd-tech-txt { font-family: 'JetBrains Mono', monospace; font-size: clamp(0.66rem, 0.86vw, 0.77rem); font-weight: 800; letter-spacing: 0.75px; color: #f8fafc; white-space: nowrap; }.hd-tech-txt span { color: #00FF7F; }.hd-center { justify-self: center; display: flex; align-items: center; gap: 10px; color: #f1f5f9; font-size: clamp(0.8rem, 1.18vw, 0.94rem); font-weight: 700; letter-spacing: 0.35px; text-align: center; white-space: nowrap; }.hd-center::before, .hd-center::after { content: ""; width: 18px; height: 1px; background: linear-gradient(90deg, transparent, rgba(0, 214, 114, 0.55)); }.hd-center::after { background: linear-gradient(90deg, rgba(0, 214, 114, 0.55), transparent); }.hd-right-wrap { justify-self: end; display: flex; align-items: center; gap: 8px; }.hd-shift-pill { display: flex; align-items: center; gap: 7px; background: linear-gradient(180deg, rgba(0, 214, 114, 0.14) 0%, rgba(6, 14, 24, 0.9) 100%); border: 1px solid rgba(0, 214, 114, 0.42); border-radius: 9px; padding: 4px 10px; white-space: nowrap; }.hd-shift-lbl { display: block; color: #94a3b8; font-size: 0.55rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; line-height: 1.1; }.hd-shift-val { display: block; color: #00FF7F; font-size: 0.73rem; font-weight: 800; letter-spacing: 0.3px; line-height: 1.15; }.hd-right { display: flex; align-items: center; gap: 9px; background: rgba(6, 11, 20, 0.72); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 4px 6px 4px 10px; }.up-meta { text-align: right; line-height: 1.15; }.up-lbl { display: block; color: #94a3b8; font-size: 0.58rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }.up-ts { color: #f8fafc; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }.btn-ref { width: 28px; height: 28px; border-radius: 7px; border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.10); display: flex; align-items: center; justify-content: center; color: #e0f2fe !important; text-decoration: none !important; font-size: 0.84rem; transition: all 0.16s ease; flex-shrink: 0; }.btn-ref:hover { background: rgba(56, 189, 248, 0.25); border-color: #38bdf8; transform: rotate(35deg); }.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
-/* GRIDS DO DASHBOARD (FILEIRA 1: 6 KPIs | FILEIRA 2: 5.2fr 3.5fr 3.3fr | FILEIRA 3: 5 COLUNAS 1.15fr 1fr 1fr 1fr 1fr) */.r2 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; min-height: 0; }.r3 { display: grid; grid-template-columns: 5.2fr 3.5fr 3.3fr; gap: 9px; min-height: 0; }.r4 { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1fr 1fr; gap: 9px; min-height: 0; }.stack-2 { display: grid; grid-template-rows: 1fr 1fr; gap: 8px; min-height: 0; min-width: 0; }.pcp-bars-wrap { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; justify-content: space-evenly; gap: 3px; padding-right: 2px; }.pcp-bar-item { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 6px; padding: 2.5px 6px; display: flex; flex-direction: column; gap: 2px; }.pcp-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: clamp(0.6rem, 0.88vh, 0.68rem); min-width: 0; }.pcp-bar-nm { font-weight: 800; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }.pcp-bar-vals { font-family: 'JetBrains Mono', monospace; font-size: clamp(0.58rem, 0.84vh, 0.65rem); color: #cbd5e1; white-space: nowrap; flex-shrink: 0; display: flex; align-items: center; gap: 5px; }.pcp-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 34px; align-items: center; gap: 6px; }.pcp-bar-rail { height: 5px; border-radius: 999px; background: #101b2e; overflow: hidden; }.pcp-bar-fill { height: 100%; border-radius: 999px; }.pcp-foot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; flex-shrink: 0; margin-top: 5px; }.pcp-foot-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-top: 2px solid var(--c); border-radius: 7px; padding: 3px 6px; text-align: center; min-width: 0; }.pcp-foot-box span { display: block; font-size: 0.51rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; }.pcp-foot-box b { display: block; font-size: clamp(0.72rem, 1.08vh, 0.82rem); font-weight: 800; color: var(--c); font-family: 'JetBrains Mono', monospace; white-space: nowrap; }.frota-tot-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.15); border-radius: 9px; padding: 7px 10px; display: flex; flex-direction: column; justify-content: center; gap: 4px; flex: 1; min-width: 0; }.frota-foot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex-shrink: 0; }.frota-foot-pill { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 7px; padding: 4px 8px; display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 0.62rem; color: #94a3b8; font-weight: 700; }
-
+/* GRIDS DO DASHBOARD (FILEIRA 1: 6 KPIs | FILEIRA 2: 5.2fr 3.5fr 3.3fr | FILEIRA 3: 2 BLOCOS DE DOMÍNIO) */.r2 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; min-height: 0; }.r3 { display: grid; grid-template-columns: 5.2fr 3.5fr 3.3fr; gap: 9px; min-height: 0; }.r4 { display: grid; grid-template-columns: 2.15fr 3fr; gap: 10px; min-height: 0; }.stack-2 { display: grid; grid-template-rows: 1fr 1fr; gap: 7px; min-height: 0; min-width: 0; }.r4-domain { background: linear-gradient(180deg, rgba(14, 22, 38, 0.72) 0%, rgba(7, 12, 22, 0.88) 100%); border: 1px solid var(--dc, rgba(148, 163, 184, 0.22)); border-radius: 13px; padding: 5px 7px 7px 7px; display: flex; flex-direction: column; gap: 5px; min-height: 0; min-width: 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03); }.r4-domain-hd { display: flex; align-items: center; gap: 6px; padding: 0 3px; font-size: 0.56rem; font-weight: 800; letter-spacing: 0.95px; text-transform: uppercase; color: var(--dc, #94a3b8); flex-shrink: 0; }.r4-domain-hd::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--dc, rgba(148, 163, 184, 0.35)), transparent); }.r4-grp-eq { display: grid; grid-template-columns: 1fr 1.12fr; gap: 8px; flex: 1; min-height: 0; min-width: 0; }.r4-grp-mn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: 1; min-height: 0; min-width: 0; }.pcp-bars-wrap { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; justify-content: space-evenly; gap: 3px; padding-right: 2px; }.pcp-bar-item { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 6px; padding: 2.5px 6px; display: flex; flex-direction: column; gap: 2px; }.pcp-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: clamp(0.6rem, 0.88vh, 0.68rem); min-width: 0; }.pcp-bar-nm { font-weight: 800; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }.pcp-bar-vals { font-family: 'JetBrains Mono', monospace; font-size: clamp(0.58rem, 0.84vh, 0.65rem); color: #cbd5e1; white-space: nowrap; flex-shrink: 0; display: flex; align-items: center; gap: 5px; }.pcp-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 34px; align-items: center; gap: 6px; }.pcp-bar-rail { height: 5px; border-radius: 999px; background: #101b2e; overflow: hidden; }.pcp-bar-fill { height: 100%; border-radius: 999px; }.pcp-foot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; flex-shrink: 0; margin-bottom: 5px; }.pcp-foot-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-top: 2px solid var(--c); border-radius: 7px; padding: 3.5px 6px; text-align: center; min-width: 0; }.pcp-foot-box span { display: block; font-size: 0.51rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; }.pcp-foot-box b { display: block; font-size: clamp(0.74rem, 1.12vh, 0.86rem); font-weight: 800; color: var(--c); font-family: 'JetBrains Mono', monospace; white-space: nowrap; }.frota-tot-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.15); border-radius: 9px; padding: 6px 9px; display: flex; flex-direction: column; justify-content: center; gap: 3px; width: 100%; min-width: 0; }.frota-foot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; flex-shrink: 0; }.frota-foot-pill { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.18); border-top: 2px solid var(--c, #00D672); border-radius: 8px; padding: 5px 9px; display: flex; align-items: center; justify-content: space-between; gap: 5px; font-size: 0.66rem; color: #cbd5e1; font-weight: 700; }
 /* CARDS / PAINÉIS DARK INDUSTRIAL EXECUTIVE + ASSINATURA MANUTENÇÃO + TEMA ROXO PESSOAS */.pn { background: linear-gradient(180deg, #0c1524 0%, #09101c 100%); border: 1px solid rgba(0, 214, 114, 0.18); border-radius: 12px; padding: clamp(6px, 0.9vh, 9px) 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.03); min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }.pn-manut { border-color: rgba(255, 159, 28, 0.34) !important; border-top: 2px solid #FF9F1C !important; border-left: 3px solid #FF9F1C !important; }.pn-pessoas { background: radial-gradient(circle at 20% 0%, rgba(168, 85, 247, 0.16) 0%, transparent 62%), linear-gradient(180deg, #120d26 0%, #090a1a 100%) !important; border-color: rgba(147, 51, 234, 0.58) !important; border-top: 2px solid #a855f7 !important; border-left: 3px solid #a855f7 !important; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.38), 0 0 18px rgba(168, 85, 247, 0.12) !important; }a.tile.pn-pessoas:hover { border-color: #c084fc !important; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.52), 0 0 22px rgba(168, 85, 247, 0.28) !important; }.cc-badge { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.52rem; font-weight: 800; letter-spacing: 0.35px; padding: 1.5px 5.5px; border-radius: 4px; background: rgba(168, 85, 247, 0.18); border: 1px solid rgba(192, 132, 252, 0.55); color: #d8b4fe; flex-shrink: 0; white-space: nowrap; }.pn-t { color: #f1f5f9; font-weight: 800; font-size: clamp(0.6rem, 0.74vw, 0.72rem); text-transform: uppercase; letter-spacing: 0.2px; margin-bottom: clamp(4px, 0.55vh, 6px); display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding-right: 14px; min-width: 0; white-space: nowrap; }.pn-ttl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.manut-badge { margin-left: auto; font-size: 0.47rem; font-weight: 800; letter-spacing: 0.35px; padding: 1px 4px; border-radius: 4px; background: rgba(255, 159, 28, 0.14); border: 1px solid rgba(255, 159, 28, 0.50); color: #FF9F1C; text-transform: uppercase; flex-shrink: 0; white-space: nowrap; }
 
 /* TILES INTERATIVOS */a.tile { position: relative; text-decoration: none !important; color: inherit !important; cursor: pointer; transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease; }a.tile:hover { transform: translateY(-1px); border-color: rgba(0, 214, 114, 0.58) !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 16px rgba(0, 214, 114, 0.16); }a.tile.pn-manut:hover { border-color: rgba(255, 159, 28, 0.78) !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 16px rgba(255, 159, 28, 0.18); }a.tile .exp { position: absolute; top: 7px; right: 8px; color: #64748b; font-size: 0.74rem; line-height: 1; transition: color 0.16s ease, transform 0.16s ease; }a.tile:hover .exp { color: #00D672; transform: scale(1.12); }.flexfill { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }.spread-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
@@ -1843,12 +1842,13 @@ plano_hoje_card = (
     f'<a href="#md-exp" style="color:#64748b;text-decoration:none;font-size:.76rem;line-height:1;" title="Abrir Expedição">⤢</a>'
     f'</div></div>'
     f'<div class="pcp-pane pane-plan-1" style="gap:0;">'
-    f'<div class="pcp-bars-wrap">{pcp_bars_html}</div>'
     f'<div class="pcp-foot">'
     f'<div class="pcp-foot-box" style="--c:#38bdf8;"><span>Plano Total</span><b>{fmt(total_exp_meta)} t</b></div>'
     f'<div class="pcp-foot-box" style="--c:#00FF7F;"><span>Carregado</span><b>{fmt(total_exp_real)} t</b></div>'
     f'<div class="pcp-foot-box" style="--c:#FFD600;"><span>Pendente</span><b>{fmt(total_exp_falta)} t</b></div>'
-    f'</div></div>'
+    f'</div>'
+    f'<div class="pcp-bars-wrap">{pcp_bars_html}</div>'
+    f'</div>'
     f'<div class="pcp-pane pane-plan-2">'
     f'<div class="pce-dev-box">'
     f'<div style="font-size:1.55rem;line-height:1;">🚧</div>'
@@ -1860,13 +1860,13 @@ plano_hoje_card = (
     f'</div></div>'
 )
 
-# ---------- FILEIRA 2, DIREITA (100% ALTURA): PERFIL DE FROTA MÊS (REGRA 80/20 NO N/I) + #md-carretas-mes ----------
+# ---------- FILEIRA 2, DIREITA (100% ALTURA): PERFIL DE FROTA MÊS (GRADE BAIXA + N/I VS SIDER) + #md-carretas-mes ----------
 tot_base_frota_mes = max(tot_carr_mes, tot_sider_mes + tot_gran_mes + tot_ni_mes)
-grade_baixa_final = int(round(tot_sider_mes + 0.80 * tot_ni_mes))
-graneleiro_final = max(0, tot_base_frota_mes - grade_baixa_final)
-den_frota_final = max(grade_baixa_final + graneleiro_final, 1)
+grade_baixa_final = int(round(tot_gran_mes + tot_ni_mes))
+sider_final = max(0, tot_base_frota_mes - grade_baixa_final)
+den_frota_final = max(grade_baixa_final + sider_final, 1)
 pct_gb_final = (grade_baixa_final / den_frota_final) * 100.0
-pct_gr_final = (graneleiro_final / den_frota_final) * 100.0
+pct_sd_final = (sider_final / den_frota_final) * 100.0
 
 n_dias_op_mes = max(1, len(carretas_por_dia))
 n_turnos_op_mes = max(1, sum(1 for t in turnos_mes_atual if t["carretas"] > 0 or t["real"] > 0))
@@ -1874,23 +1874,21 @@ veic_por_dia = tot_base_frota_mes / n_dias_op_mes
 veic_por_hora = tot_base_frota_mes / (n_turnos_op_mes * 8.0)
 
 donut_frota_mes = svg_donut(
-    [(pct_gb_final, "#00D672"), (pct_gr_final, "#FFD600")],
-    f"{tot_base_frota_mes}", "carretas", size=96, stroke=12, top_color="#ffffff"
+    [(pct_gb_final, "#00D672"), (pct_sd_final, "#FFD600")],
+    f"{tot_base_frota_mes}", "carretas", size=122, stroke=15, top_color="#ffffff"
 )
 frota_mes_corpo = (
     f'<div style="display:flex;flex-direction:column;justify-content:space-between;flex:1;min-height:0;gap:6px;">'
-    f'<div style="display:flex;align-items:center;justify-content:center;gap:9px;flex:1;min-height:0;">'
-    f'<div style="filter:drop-shadow(0 4px 12px rgba(0,214,114,0.22));flex-shrink:0;">{donut_frota_mes}</div>'
-    f'<div class="frota-tot-box" style="padding:6px 8px;">'
-    f'<div class="donut-leg-item" style="font-size:clamp(0.58rem,0.78vw,0.68rem);"><span><i class="dot" style="background:#00D672;width:6px;height:6px;"></i>Grade Baixa</span><b style="color:#00FF7F;">{grade_baixa_final} <small style="color:#94a3b8;font-weight:600;">({pct_gb_final:.0f}%)</small></b></div>'
-    f'<div class="bar" style="--c:#00D672;height:4px;margin:0 0 3px 0;"><div style="width:{pct_gb_final:.1f}%"></div></div>'
-    f'<div class="donut-leg-item" style="font-size:clamp(0.58rem,0.78vw,0.68rem);"><span><i class="dot" style="background:#FFD600;width:6px;height:6px;"></i>Graneleiro</span><b style="color:#FFD600;">{graneleiro_final} <small style="color:#94a3b8;font-weight:600;">({pct_gr_final:.0f}%)</small></b></div>'
-    f'<div class="bar" style="--c:#FFD600;height:4px;margin:0 0 3px 0;"><div style="width:{pct_gr_final:.1f}%"></div></div>'
-    f'<div class="donut-leg-item" style="font-size:clamp(0.58rem,0.78vw,0.68rem);border-top:1px dashed rgba(148,163,184,0.16);padding-top:3px;margin-top:1px;"><span>Total Mês</span><b style="color:#fff;">{tot_base_frota_mes} veíc.</b></div>'
-    f'</div></div>'
+    f'<div style="display:flex;align-items:center;justify-content:center;flex:1;min-height:0;filter:drop-shadow(0 4px 14px rgba(0,214,114,0.26));">{donut_frota_mes}</div>'
+    f'<div class="frota-tot-box">'
+    f'<div class="donut-leg-item" style="font-size:clamp(0.62rem,0.82vw,0.72rem);"><span><i class="dot" style="background:#00D672;width:7px;height:7px;"></i>Grade Baixa <small style="color:#64748b;">(+N/I)</small></span><b style="color:#00FF7F;">{grade_baixa_final} <small style="color:#94a3b8;font-weight:600;">({pct_gb_final:.0f}%)</small></b></div>'
+    f'<div class="bar" style="--c:#00D672;height:5px;margin:0 0 3px 0;"><div style="width:{pct_gb_final:.1f}%"></div></div>'
+    f'<div class="donut-leg-item" style="font-size:clamp(0.62rem,0.82vw,0.72rem);"><span><i class="dot" style="background:#FFD600;width:7px;height:7px;"></i>Sider</span><b style="color:#FFD600;">{sider_final} <small style="color:#94a3b8;font-weight:600;">({pct_sd_final:.0f}%)</small></b></div>'
+    f'<div class="bar" style="--c:#FFD600;height:5px;margin:0;"><div style="width:{pct_sd_final:.1f}%"></div></div>'
+    f'</div>'
     f'<div class="frota-foot-grid">'
-    f'<div class="frota-foot-pill"><span>📊 Média / Dia</span><b class="tnum" style="color:#00FF7F;font-size:.74rem;">{fmt(veic_por_dia, 1)}</b></div>'
-    f'<div class="frota-foot-pill"><span>⏱️ Média / Hora</span><b class="tnum" style="color:#38bdf8;font-size:.74rem;">{fmt(veic_por_hora, 1)}</b></div>'
+    f'<div class="frota-foot-pill" style="--c:#00FF7F;"><span>📊 Média / Dia</span><b class="tnum" style="color:#00FF7F;font-size:clamp(0.84rem,1.25vh,0.98rem);">{fmt(veic_por_dia, 1)}</b></div>'
+    f'<div class="frota-foot-pill" style="--c:#38bdf8;"><span>⏱️ Média / Hora</span><b class="tnum" style="color:#38bdf8;font-size:clamp(0.84rem,1.25vh,0.98rem);">{fmt(veic_por_hora, 1)}</b></div>'
     f'</div></div>'
 )
 frota_mes_tile = tile("md-carretas-mes", "Perfil de Frota (Mês)", "🚛", frota_mes_corpo, "rgba(0, 214, 114, 0.28)", extra_hd=f'<small style="margin-left:auto;color:#94a3b8;">{lbl_mes_atual}</small>')
@@ -1899,17 +1897,17 @@ linhas_carretas_dia = ""
 barras_carretas_dia = ""
 for d_c in reversed(carretas_por_dia):
     tot_d = max(d_c["total"], d_c["sider"] + d_c["graneleiro"] + d_c["ni"])
-    gb_d = int(round(d_c["sider"] + 0.80 * d_c["ni"]))
-    gr_d = max(0, tot_d - gb_d)
-    den_d = max(gb_d + gr_d, 1)
+    gb_d = int(round(d_c["graneleiro"] + d_c["ni"]))
+    sd_d = max(0, tot_d - gb_d)
+    den_d = max(gb_d + sd_d, 1)
     pgb_d = (gb_d / den_d) * 100.0 if tot_d > 0 else 0.0
-    pgr_d = (gr_d / den_d) * 100.0 if tot_d > 0 else 0.0
+    psd_d = (sd_d / den_d) * 100.0 if tot_d > 0 else 0.0
     linhas_carretas_dia += (
         f'<tr>'
         f'<td class="mono"><b>{esc(d_c["data"])}</b></td>'
         f'<td style="color:#fff;font-weight:800;">{tot_d}</td>'
         f'<td style="color:#00D672;font-weight:700;">{gb_d} <small style="color:#94a3b8;">({pgb_d:.1f}%)</small></td>'
-        f'<td style="color:#FFD600;font-weight:700;">{gr_d} <small style="color:#94a3b8;">({pgr_d:.1f}%)</small></td>'
+        f'<td style="color:#FFD600;font-weight:700;">{sd_d} <small style="color:#94a3b8;">({psd_d:.1f}%)</small></td>'
         f'<td style="color:#38bdf8;font-weight:700;">{fmt(d_c["real"])} t</td>'
         f'</tr>'
     )
@@ -1918,7 +1916,7 @@ for d_c in reversed(carretas_por_dia):
         f'<div class="ano-m-lbl">{esc(d_c["data"][:5])}</div>'
         f'<div style="height:10px;border-radius:999px;background:#101b2e;overflow:hidden;display:flex;">'
         f'<div style="width:{pgb_d:.1f}%;background:#00D672;height:100%;" title="Grade Baixa: {pgb_d:.1f}%"></div>'
-        f'<div style="width:{pgr_d:.1f}%;background:#FFD600;height:100%;" title="Graneleiro: {pgr_d:.1f}%"></div>'
+        f'<div style="width:{psd_d:.1f}%;background:#FFD600;height:100%;" title="Sider: {psd_d:.1f}%"></div>'
         f'</div>'
         f'<div class="ano-m-num" style="color:#e2e8f0;">{tot_d} carr.</div>'
         f'</div>'
@@ -1929,18 +1927,18 @@ if not linhas_carretas_dia:
 
 carretas_mes_modal_html = (
     f'<div class="cols" style="margin-bottom:10px;">'
-    f'<div class="mini"><div class="a">Total Carretas ({lbl_mes_atual})</div><div class="b">{fmt(tot_base_frota_mes)}</div><div style="font-size:.6rem;color:#94a3b8;">Rateio N/I 80/20 aplicado</div></div>'
-    f'<div class="mini" style="border-color:rgba(0,214,114,0.45);"><div class="a" style="color:#00D672;">Grade Baixa (Sider)</div><div class="b" style="color:#00FF7F;">{pct_gb_final:.1f}% <small style="font-size:.66rem;color:#94a3b8;">({grade_baixa_final})</small></div></div>'
-    f'<div class="mini" style="border-color:rgba(255,214,0,0.45);"><div class="a" style="color:#FFD600;">Graneleiro</div><div class="b" style="color:#FFD600;">{pct_gr_final:.1f}% <small style="font-size:.66rem;color:#94a3b8;">({graneleiro_final})</small></div></div>'
+    f'<div class="mini"><div class="a">Total Carretas ({lbl_mes_atual})</div><div class="b">{fmt(tot_base_frota_mes)}</div><div style="font-size:.6rem;color:#94a3b8;">N/I ({tot_ni_mes}) somado em Grade Baixa</div></div>'
+    f'<div class="mini" style="border-color:rgba(0,214,114,0.45);"><div class="a" style="color:#00D672;">Grade Baixa (+N/I)</div><div class="b" style="color:#00FF7F;">{pct_gb_final:.1f}% <small style="font-size:.66rem;color:#94a3b8;">({grade_baixa_final})</small></div></div>'
+    f'<div class="mini" style="border-color:rgba(255,214,0,0.45);"><div class="a" style="color:#FFD600;">Sider</div><div class="b" style="color:#FFD600;">{pct_sd_final:.1f}% <small style="font-size:.66rem;color:#94a3b8;">({sider_final})</small></div></div>'
     f'<div class="mini" style="border-color:rgba(56,189,248,0.40);"><div class="a" style="color:#38bdf8;">Média Operacional</div><div class="b" style="color:#38bdf8;font-size:1rem;">{fmt(veic_por_dia,1)}/dia</div><div style="font-size:.6rem;color:#94a3b8;">{fmt(veic_por_hora,1)} veíc/hora</div></div>'
     f'</div>'
     f'<div class="ano-card" style="margin-bottom:10px;">'
-    f'<div class="sec-lbl" style="border-color:#00D672;margin-top:0;"><span>📊 Proporção Diária (Grade Baixa vs Graneleiro)</span>'
-    f'<span class="ewm-leg"><span><i class="dot" style="background:#00D672;"></i>Grade Baixa</span><span><i class="dot" style="background:#FFD600;"></i>Graneleiro</span></span></div>'
+    f'<div class="sec-lbl" style="border-color:#00D672;margin-top:0;"><span>📊 Proporção Diária (Grade Baixa vs Sider)</span>'
+    f'<span class="ewm-leg"><span><i class="dot" style="background:#00D672;"></i>Grade Baixa</span><span><i class="dot" style="background:#FFD600;"></i>Sider</span></span></div>'
     f'<div class="ano-bar-list">{barras_carretas_dia}</div>'
     f'</div>'
     f'<div class="sec-lbl" style="border-color:#38bdf8;"><span>📅 Detalhamento Dia a Dia ({lbl_mes_atual})</span><span style="color:#94a3b8;font-size:.64rem;">{len(carretas_por_dia)} dias</span></div>'
-    f'<div class="scroll" style="max-height:34vh;"><table class="tb"><tr><th>Data</th><th>Total Carretas</th><th>Grade Baixa</th><th>Graneleiro</th><th>Expedido (t)</th></tr>{linhas_carretas_dia}</table></div>'
+    f'<div class="scroll" style="max-height:34vh;"><table class="tb"><tr><th>Data</th><th>Total Carretas</th><th>Grade Baixa (+N/I)</th><th>Sider</th><th>Expedido (t)</th></tr>{linhas_carretas_dia}</table></div>'
 )
 
 # Modal #md-mes (Detalhamento por Turno — Consolidado_Turnos)
@@ -2913,8 +2911,8 @@ menu_oper = [
     ("md-ano", "🎯", "Meta Anual", False),
     ("md-mes", "📈", "Plano Mês / Turnos", False),
     ("md-carretas-mes", "🚛", "Perfil de Frota", False),
+    ("md-baf", "🩺", "Faltas & Bafômetro", False),
     ("md-pessoas", "👥", "Pessoas (CC 35135)", False),
-    ("md-baf", "🩺", "Bafômetro & Faltas", False),
 ]
 menu_manut = [
     ("md-frota", "🚜", "Disponib. Equipamentos"),
@@ -3077,7 +3075,7 @@ faltas_card_corpo = (
     f'</div>'
 )
 faltas_tile = tile("md-baf", "Faltas no Turno", "👥", faltas_card_corpo, cor_faltas)
-col2_r4_stack = f'<div class="stack-2">{baf_tile}{faltas_tile}</div>'
+col_faltas_baf_stack = f'<div class="stack-2">{faltas_tile}{baf_tile}</div>'
 
 emp_off_tags = ", ".join(e["tag"].replace("90-", "") for e in emp_offline[:2]) if emp_offline else "Todas ok"
 frota_card_corpo = (
@@ -3092,6 +3090,19 @@ frota_card_corpo = (
 frota_tile = tile("md-frota", "Disponib. Equip.", "🚜", frota_card_corpo, manut=True)
 prev_tile = tile("md-prev", "Preventiva & Insp.", "🔧", prev_card_corpo, manut=True)
 glp_tile = tile("md-glp", "Consumo de GLP", "⛽", glp_card_corpo, manut=True)
+
+bloco_equipe_r4 = (
+    f'<div class="r4-domain" style="--dc:rgba(168, 85, 247, 0.55);">'
+    f'<div class="r4-domain-hd" style="color:#d8b4fe;"><span>👥 EQUIPE &amp; TURNO</span></div>'
+    f'<div class="r4-grp-eq">{col_faltas_baf_stack}{pessoas_tile}</div>'
+    f'</div>'
+)
+bloco_manut_r4 = (
+    f'<div class="r4-domain" style="--dc:rgba(255, 159, 28, 0.55);">'
+    f'<div class="r4-domain-hd" style="color:#FF9F1C;"><span>🔧 MANUTENÇÃO</span></div>'
+    f'<div class="r4-grp-mn">{frota_tile}{prev_tile}{glp_tile}</div>'
+    f'</div>'
+)
 
 # MODAIS EXECUTIVOS
 modais = (
@@ -3129,7 +3140,7 @@ render_html(f"""
     {header_c}
     <section class="r2">{kpis_c}</section>
     <section class="r3">{evol_slot}{plano_hoje_card}{frota_mes_tile}</section>
-    <section class="r4">{pessoas_tile}{col2_r4_stack}{frota_tile}{prev_tile}{glp_tile}</section>
+    <section class="r4">{bloco_equipe_r4}{bloco_manut_r4}</section>
   </main>
 </div>
 {modais}
