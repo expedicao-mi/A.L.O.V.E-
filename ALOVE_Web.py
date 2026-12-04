@@ -1462,7 +1462,7 @@ CSS_EXECUTIVE = """
 }.alove-splash { position: fixed; inset: 0; z-index: 3000; background: radial-gradient(circle at 50% 45%, #0b2219 0%, #050911 68%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; pointer-events: none; animation: aloveSplashOut 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards; }.md:target ~ .alove-splash { display: none !important; }.splash-word { overflow: hidden; white-space: nowrap; font-family: 'JetBrains Mono', monospace; font-size: 2.1rem; font-weight: 800; letter-spacing: 6px; color: #00FF7F; text-shadow: 0 0 22px rgba(0, 214, 114, 0.55); border-right: 3px solid #00D672; padding-right: 6px; animation: aloveType 0.75s steps(10, end) forwards; }.splash-sub { color: #94a3b8; font-size: 0.72rem; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }.splash-track { width: 220px; height: 4px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); overflow: hidden; }.splash-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #00D672, #38bdf8); box-shadow: 0 0 12px #00D672; animation: aloveBar 0.85s ease-out forwards; }
 
 /* DESKTOP >= 1280px: TRAVA ZERO-SCROLL 100VW x 100VH REAL SEM CORTES */
-@media (min-width: 1280px) {html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"], .block-container { width: 100vw !important; height: 100vh !important; max-height: 100vh !important; overflow: hidden !important; }#app { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; display: grid; grid-template-columns: 206px minmax(0, 1fr); background: radial-gradient(circle at 12% 0%, rgba(0, 214, 114, 0.07) 0%, transparent 42%), #060b14; z-index: 10; }.dash { height: 100vh; min-height: 0; min-width: 0; padding: 9px 13px 44px 13px; display: grid; grid-template-rows: clamp(46px, 6vh, 52px) clamp(82px, 11.8vh, 98px) minmax(0, 1.32fr) minmax(0, 1fr); gap: 9px; overflow: hidden; }[data-testid="stElementContainer"]:has(iframe[data-testid="stIFrame"]), .element-container:has(iframe) { left: 219px; top: calc(9px + clamp(46px, 6vh, 52px) + 9px + clamp(82px, 11.8vh, 98px) + 9px); width: calc((100vw - 232px - 27px) * 5 / 12); height: calc((100vh - 53px - clamp(46px, 6vh, 52px) - clamp(82px, 11.8vh, 98px) - 27px) * 1.32 / 2.32); }
+@media (min-width: 1280px) {html, body, [data-testid="stAppViewContainer"], .stApp, [data-testid="stMain"], .block-container { width: 100vw !important; height: 100vh !important; max-height: 100vh !important; overflow: hidden !important; }#app { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; display: grid; grid-template-columns: 206px minmax(0, 1fr); background: radial-gradient(circle at 12% 0%, rgba(0, 214, 114, 0.07) 0%, transparent 42%), #060b14; z-index: 10; }.dash { height: 100vh; min-height: 0; min-width: 0; padding: 9px 13px 44px 13px; display: grid; grid-template-rows: clamp(46px, 6vh, 52px) clamp(82px, 11.8vh, 98px) minmax(0, 1.38fr) minmax(0, 1fr); gap: 9px; overflow: hidden; }[data-testid="stElementContainer"]:has(iframe[data-testid="stIFrame"]), .element-container:has(iframe) { left: 219px; top: calc(9px + clamp(46px, 6vh, 52px) + 9px + clamp(82px, 11.8vh, 98px) + 9px); width: calc((100vw - 232px - 18px) * 5.2 / 12); height: calc((100vh - 53px - clamp(46px, 6vh, 52px) - clamp(82px, 11.8vh, 98px) - 27px) * 1.38 / 2.38); }
 }
 
 /* SIDEBAR EXECUTIVA COM LOGO ELDORADO SEM DISTORÇÃO + SEPARADOR MANUTENÇÃO */.sb { background: linear-gradient(180deg, #08121f 0%, #050a12 100%); border-right: 1px solid rgba(0, 214, 114, 0.18); padding: clamp(6px, 0.9vh, 10px) 9px; display: flex; flex-direction: column; justify-content: space-between; height: 100%; min-height: 0; overflow: hidden; z-index: 50; }.sb-logo { display: flex; flex-direction: column; justify-content: center; gap: clamp(4px, 0.6vh, 7px); padding: 1px 1px clamp(5px, 0.7vh, 8px) 1px; border-bottom: 1px solid rgba(148, 163, 184, 0.12); margin-bottom: clamp(3px, 0.5vh, 6px); flex-shrink: 0; }.sb-eldorado { background: linear-gradient(180deg, rgba(12, 23, 39, 0.95) 0%, rgba(6, 11, 20, 0.98) 100%); border: 1px solid rgba(0, 214, 114, 0.24); border-radius: 10px; padding: 6px 9px; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 12px rgba(0, 0, 0, 0.28); overflow: hidden; }.sb-eldorado img { width: 100%; max-height: 48px; object-fit: contain; transform: none; display: block; }.sb-brand-div { height: 1px; width: 100%; background: linear-gradient(90deg, transparent, rgba(0, 214, 114, 0.34), rgba(148, 163, 184, 0.20), transparent); flex-shrink: 0; }.sb-alove { display: flex; align-items: center; gap: 8px; padding: 1px 3px; }.sb-alove img { width: clamp(28px, 3.9vh, 36px); height: clamp(28px, 3.9vh, 36px); object-fit: contain; border-radius: 8px; flex-shrink: 0; filter: drop-shadow(0 0 8px rgba(0, 214, 114, 0.25)); }.sb-logo-txt b { display: block; color: #ffffff; font-size: clamp(0.84rem, 1.25vh, 0.96rem); font-weight: 800; letter-spacing: 1.8px; line-height: 1.1; }.sb-logo-txt small { display: block; color: #94a3b8; font-size: 0.58rem; font-weight: 500; margin-top: 1px; }.sb-nav { display: flex; flex-direction: column; gap: clamp(1px, 0.22vh, 2.5px); flex: 1; min-height: 0; justify-content: space-between; padding: 1px 0; }.sb-nav a { display: flex; align-items: center; gap: 7px; padding: clamp(2.5px, 0.44vh, 5px) 8px; border-radius: 7px; color: #cbd5e1 !important; text-decoration: none !important; font-size: clamp(0.67rem, 0.98vh, 0.77rem); font-weight: 600; border: 1px solid transparent; transition: all 0.16s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.sb-nav a .nav-ico { width: 16px; text-align: center; font-size: 0.78rem; flex-shrink: 0; }.sb-nav a:hover { background: rgba(0, 214, 114, 0.10); border-color: rgba(0, 214, 114, 0.24); color: #ffffff !important; }.sb-nav a.on { background: linear-gradient(90deg, rgba(0, 214, 114, 0.22) 0%, rgba(0, 214, 114, 0.06) 100%); border-color: rgba(0, 214, 114, 0.48); color: #ffffff !important; box-shadow: 0 0 12px rgba(0, 214, 114, 0.18); }.sb-nav a.nav-manut { border-left: 2px solid rgba(255, 159, 28, 0.55); }.sb-nav a.nav-manut:hover { background: rgba(255, 159, 28, 0.12); border-color: rgba(255, 159, 28, 0.42); }.sb-sep { display: flex; align-items: center; gap: 6px; padding: 2px 6px 1px 6px; font-size: 0.54rem; font-weight: 800; letter-spacing: 1px; color: #FF9F1C; text-transform: uppercase; }.sb-sep::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(255, 159, 28, 0.45), transparent); }.sb-st { flex-shrink: 0; margin-top: clamp(3px, 0.5vh, 6px); border: 1px solid rgba(0, 214, 114, 0.28); border-radius: 9px; padding: clamp(4px, 0.6vh, 7px) 8px; background: rgba(9, 16, 28, 0.85); }.sb-st b { display: flex; align-items: center; gap: 6px; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.3px; }.sb-st small { display: block; color: #94a3b8; font-size: 0.57rem; margin-top: 1px; }
@@ -1473,7 +1473,7 @@ CSS_EXECUTIVE = """
 @keyframes scanBeam {0% { transform: translateX(-130%) skewX(-22deg); }55%, 100% { transform: translateX(260%) skewX(-22deg); }
 }.hd { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; background: linear-gradient(90deg, #091322 0%, #0b1c24 50%, #091322 100%); border: 1px solid rgba(0, 214, 114, 0.22); border-radius: 12px; padding: 0 14px; min-height: 0; height: 100%; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }.hd-left { justify-self: start; display: flex; align-items: center; min-width: 0; }.hd-tech-badge { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 9px; padding: 6px 13px; border-radius: 9px; background: linear-gradient(90deg, rgba(0, 214, 114, 0.13) 0%, rgba(6, 15, 25, 0.92) 100%); border: 1px solid rgba(0, 214, 114, 0.42); box-shadow: 0 0 16px rgba(0, 214, 114, 0.14), inset 0 0 10px rgba(0, 214, 114, 0.06); }.hd-tech-badge::after { content: ""; position: absolute; top: 0; left: 0; width: 45%; height: 100%; background: linear-gradient(90deg, transparent, rgba(0, 255, 127, 0.20), transparent); animation: scanBeam 4.2s ease-in-out infinite; pointer-events: none; }.hd-beacon { width: 9px; height: 9px; border-radius: 50%; background: #00FF7F; flex-shrink: 0; animation: pulseBeacon 2s infinite; }.hd-tech-txt { font-family: 'JetBrains Mono', monospace; font-size: clamp(0.66rem, 0.86vw, 0.77rem); font-weight: 800; letter-spacing: 0.75px; color: #f8fafc; white-space: nowrap; }.hd-tech-txt span { color: #00FF7F; }.hd-center { justify-self: center; display: flex; align-items: center; gap: 10px; color: #f1f5f9; font-size: clamp(0.8rem, 1.18vw, 0.94rem); font-weight: 700; letter-spacing: 0.35px; text-align: center; white-space: nowrap; }.hd-center::before, .hd-center::after { content: ""; width: 18px; height: 1px; background: linear-gradient(90deg, transparent, rgba(0, 214, 114, 0.55)); }.hd-center::after { background: linear-gradient(90deg, rgba(0, 214, 114, 0.55), transparent); }.hd-right-wrap { justify-self: end; display: flex; align-items: center; gap: 8px; }.hd-shift-pill { display: flex; align-items: center; gap: 7px; background: linear-gradient(180deg, rgba(0, 214, 114, 0.14) 0%, rgba(6, 14, 24, 0.9) 100%); border: 1px solid rgba(0, 214, 114, 0.42); border-radius: 9px; padding: 4px 10px; white-space: nowrap; }.hd-shift-lbl { display: block; color: #94a3b8; font-size: 0.55rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; line-height: 1.1; }.hd-shift-val { display: block; color: #00FF7F; font-size: 0.73rem; font-weight: 800; letter-spacing: 0.3px; line-height: 1.15; }.hd-right { display: flex; align-items: center; gap: 9px; background: rgba(6, 11, 20, 0.72); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 4px 6px 4px 10px; }.up-meta { text-align: right; line-height: 1.15; }.up-lbl { display: block; color: #94a3b8; font-size: 0.58rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }.up-ts { color: #f8fafc; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }.btn-ref { width: 28px; height: 28px; border-radius: 7px; border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.10); display: flex; align-items: center; justify-content: center; color: #e0f2fe !important; text-decoration: none !important; font-size: 0.84rem; transition: all 0.16s ease; flex-shrink: 0; }.btn-ref:hover { background: rgba(56, 189, 248, 0.25); border-color: #38bdf8; transform: rotate(35deg); }.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
-/* GRIDS DO DASHBOARD (FILEIRA 1: 6 KPIs | FILEIRA 2: 5fr 2.8fr 2.1fr 2.1fr | FILEIRA 3: 5 CARDS) */.r2 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; min-height: 0; }.r3 { display: grid; grid-template-columns: 5fr 2.8fr 2.1fr 2.1fr; gap: 9px; min-height: 0; }.r4 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; min-height: 0; }
+/* GRIDS DO DASHBOARD (FILEIRA 1: 6 KPIs | FILEIRA 2: 5.2fr 3.5fr 3.3fr | FILEIRA 3: 4 COLUNAS) */.r2 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; min-height: 0; }.r3 { display: grid; grid-template-columns: 5.2fr 3.5fr 3.3fr; gap: 9px; min-height: 0; }.r4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; min-height: 0; }.stack-2 { display: grid; grid-template-rows: 1fr 1fr; gap: 8px; min-height: 0; min-width: 0; }.pcp-tbl-wrap { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 8px; padding: 2px 5px; }table.tb-pcp { width: 100%; border-collapse: collapse; font-size: clamp(0.6rem, 0.88vh, 0.68rem); color: #f8fafc; font-variant-numeric: tabular-nums; }table.tb-pcp th { color: #94a3b8; font-size: 0.56rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; padding: 3.5px 4px; text-align: right; border-bottom: 1px solid rgba(148, 163, 184, 0.18); position: sticky; top: 0; background: #060b14; }table.tb-pcp th:first-child, table.tb-pcp td:first-child { text-align: left; }table.tb-pcp td { padding: 3px 4px; text-align: right; border-bottom: 1px dashed rgba(148, 163, 184, 0.10); white-space: nowrap; }table.tb-pcp td:first-child { max-width: 118px; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: #e2e8f0; }table.tb-pcp tr:last-child td { border-bottom: none; }.pcp-foot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; flex-shrink: 0; margin-top: 5px; }.pcp-foot-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-top: 2px solid var(--c); border-radius: 7px; padding: 3px 6px; text-align: center; min-width: 0; }.pcp-foot-box span { display: block; font-size: 0.52rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; }.pcp-foot-box b { display: block; font-size: clamp(0.74rem, 1.1vh, 0.84rem); font-weight: 800; color: var(--c); font-family: 'JetBrains Mono', monospace; white-space: nowrap; }.frota-tot-box { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.15); border-radius: 8px; padding: 4px 8px; display: flex; flex-direction: column; justify-content: center; gap: 2.5px; flex: 1; min-width: 0; }.frota-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 3px; border-top: 1px dashed rgba(148, 163, 184, 0.14); font-size: 0.61rem; color: #94a3b8; font-weight: 700; flex-shrink: 0; }
 
 /* CARDS / PAINÉIS DARK INDUSTRIAL EXECUTIVE + ASSINATURA MANUTENÇÃO */.pn { background: linear-gradient(180deg, #0c1524 0%, #09101c 100%); border: 1px solid rgba(0, 214, 114, 0.18); border-radius: 12px; padding: clamp(6px, 0.9vh, 9px) 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.03); min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }.pn-manut { border-color: rgba(255, 159, 28, 0.34) !important; border-top: 2px solid #FF9F1C !important; border-left: 3px solid #FF9F1C !important; }.pn-t { color: #f1f5f9; font-weight: 800; font-size: clamp(0.6rem, 0.74vw, 0.72rem); text-transform: uppercase; letter-spacing: 0.2px; margin-bottom: clamp(4px, 0.55vh, 6px); display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding-right: 14px; min-width: 0; white-space: nowrap; }.pn-ttl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.manut-badge { margin-left: auto; font-size: 0.47rem; font-weight: 800; letter-spacing: 0.35px; padding: 1px 4px; border-radius: 4px; background: rgba(255, 159, 28, 0.14); border: 1px solid rgba(255, 159, 28, 0.50); color: #FF9F1C; text-transform: uppercase; flex-shrink: 0; white-space: nowrap; }
 
@@ -1501,7 +1501,7 @@ CSS_EXECUTIVE = """
 
 /* MODAL ESTOQUE FÍSICO + PLANTA BAIXA EWM (2 COLUNAS LADO A LADO) */.est-split { display: grid; grid-template-columns: 42fr 58fr; gap: 12px; align-items: start; }.est-panel { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 11px; padding: 9px 10px; min-width: 0; }.ewm-leg { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.62rem; font-weight: 700; color: #cbd5e1; text-transform: none; letter-spacing: 0; }.ewm-leg span { display: inline-flex; align-items: center; gap: 4px; }.ewm-blueprint { background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.05) 0%, transparent 70%), repeating-linear-gradient(0deg, rgba(148, 163, 184, 0.035) 0px, rgba(148, 163, 184, 0.035) 1px, transparent 1px, transparent 16px), repeating-linear-gradient(90deg, rgba(148, 163, 184, 0.035) 0px, rgba(148, 163, 184, 0.035) 1px, transparent 1px, transparent 16px), #050911; border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 10px; padding: 8px; }.ewm-grid { display: grid; grid-template-columns: 24px minmax(0, 1fr) 30px minmax(0, 1fr); grid-template-rows: repeat(9, minmax(38px, auto)); gap: 5px; align-items: stretch; }.ewm-side-tag { display: flex; align-items: center; justify-content: center; border-radius: 6px; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.56rem; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; text-align: center; padding: 4px 2px; }.ewm-portao { grid-column: 1; grid-row: 1 / span 2; background: rgba(56, 189, 248, 0.10); border: 1px solid rgba(56, 189, 248, 0.40); color: #7dd3fc; }.ewm-linprod { grid-column: 1; grid-row: 4 / span 4; background: rgba(0, 214, 114, 0.10); border: 1px solid rgba(0, 214, 114, 0.38); color: #6ee7b7; }.ewm-corridor { grid-column: 3; grid-row: 1 / span 9; position: relative; border-radius: 7px; background: linear-gradient(180deg, rgba(15, 23, 42, 0.95) 0%, rgba(10, 16, 28, 0.98) 100%); border: 1px dashed rgba(148, 163, 184, 0.28); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 2px; overflow: hidden; }.ewm-corridor::before { content: ""; position: absolute; top: 24px; bottom: 24px; left: 50%; border-left: 1.5px dashed rgba(255, 214, 0, 0.32); transform: translateX(-50%); pointer-events: none; }.ewm-corridor-txt { position: relative; z-index: 1; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.56rem; font-weight: 800; letter-spacing: 1.2px; color: #94a3b8; text-transform: uppercase; background: #0c1424; padding: 6px 2px; border-radius: 4px; }.ewm-adm { grid-column: 4; grid-row: 1; background: linear-gradient(180deg, #161f2e 0%, #101723 100%); border: 1px solid #334155; border-radius: 7px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; color: #94a3b8; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }.ewm-c34-wrap { grid-column: 4; grid-row: 4 / span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 3px; border-radius: 8px; background: rgba(56, 189, 248, 0.05); border: 1px dashed rgba(56, 189, 248, 0.26); }.ewm-bay { border-radius: 7px; padding: 4px 7px; border: 1px solid var(--bc); border-left: 3px solid var(--bc); background: var(--bg); display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }.ewm-bay-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }.ewm-bay-code { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 800; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ewm-bay-st { font-size: 0.54rem; font-weight: 800; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--bc); color: var(--bc); background: rgba(6, 11, 20, 0.72); white-space: nowrap; flex-shrink: 0; }.ewm-bay-load { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 0.66rem; font-family: 'JetBrains Mono', monospace; }.ewm-bay-mat { color: #e2e8f0; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ewm-bay-ton { color: var(--bc); font-weight: 800; white-space: nowrap; flex-shrink: 0; }.ewm-c34-wrap .ewm-bay { padding: 5px 6px; }.ewm-c34-wrap .ewm-bay-st { font-size: 0.5rem; padding: 1px 4px; }.ewm-c34-wrap .ewm-bay-load { font-size: 0.62rem; }.ewm-footer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 7px; padding-top: 7px; border-top: 1px dashed rgba(148, 163, 184, 0.22); }
 
-/* MODAL COMPARATIVO ANUAL (#md-ano — 5 KPIs + GRÁFICO + META TER-SAB) & GLP (#md-glp) */.ano-kpi-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 11px; }.ano-kpi { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-left: 3px solid var(--c); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 3px; min-width: 0; }.ano-kpi .ak-l { color: #94a3b8; font-size: 0.6rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ano-kpi .ak-v { color: #ffffff; font-size: 1.2rem; font-weight: 800; line-height: 1.1; }.ano-kpi .ak-s { color: #94a3b8; font-size: 0.64rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ano-split-meta { display: grid; grid-template-columns: 58fr 42fr; gap: 12px; align-items: stretch; }.glp-split { display: grid; grid-template-columns: 48fr 52fr; gap: 12px; align-items: start; }.ano-card { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 11px; padding: 10px 11px; min-width: 0; display: flex; flex-direction: column; }.ano-bar-list { display: flex; flex-direction: column; gap: 2.5px; }.ano-m-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; gap: 6px; padding: 2px 5px; border-radius: 6px; border: 1px solid transparent; }.ano-m-row.is-now { background: rgba(0, 214, 114, 0.09); border-color: rgba(0, 214, 114, 0.38); }.ano-m-lbl { display: inline-flex; align-items: center; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; font-weight: 800; color: #e2e8f0; white-space: nowrap; }.ano-now-tag { font-size: 0.5rem; font-weight: 800; padding: 1px 4px; border-radius: 4px; background: rgba(0, 214, 114, 0.22); border: 1px solid rgba(0, 214, 114, 0.55); color: #00FF7F; }.ano-m-bars { display: flex; flex-direction: column; gap: 2px; min-width: 0; }.ano-m-track { display: grid; grid-template-columns: minmax(0, 1fr) 66px; align-items: center; gap: 6px; }.ano-m-rail { height: 6px; border-radius: 999px; background: #101b2e; overflow: hidden; }.ano-m-fill { height: 100%; border-radius: 999px; }.ano-m-num { font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; font-weight: 700; text-align: right; white-space: nowrap; line-height: 1.1; }.meta-hero { background: linear-gradient(180deg, rgba(255, 214, 0, 0.11) 0%, #07101d 100%); border: 1.5px solid rgba(255, 214, 0, 0.55); border-radius: 11px; padding: 12px 14px; text-align: center; margin-bottom: 9px; }.meta-hero .mh-lbl { color: #FFD600; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; }.meta-hero .mh-val { color: #ffffff; font-size: 2rem; font-weight: 900; line-height: 1.1; margin: 4px 0; }.meta-hero .mh-sub { color: #cbd5e1; font-size: 0.72rem; font-weight: 600; }.baf-grp-hd { font-size: 0.62rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.6px; padding: 5px 0 2px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); margin-top: 4px; }
+/* MODAL COMPARATIVO ANUAL (#md-ano — 5 KPIs + GRÁFICO + META TER-SAB) & GLP (#md-glp) */.ano-kpi-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 11px; }.ano-kpi { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.16); border-left: 3px solid var(--c); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 3px; min-width: 0; }.ano-kpi .ak-l { color: #94a3b8; font-size: 0.6rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ano-kpi .ak-v { color: #ffffff; font-size: 1.2rem; font-weight: 800; line-height: 1.1; }.ano-kpi .ak-s { color: #94a3b8; font-size: 0.64rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.ano-split-meta { display: grid; grid-template-columns: 2.8fr 1fr; gap: 12px; align-items: stretch; }.glp-split { display: grid; grid-template-columns: 48fr 52fr; gap: 12px; align-items: start; }.ano-card { background: #060b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 11px; padding: 10px 11px; min-width: 0; display: flex; flex-direction: column; }.ano-bar-list { display: flex; flex-direction: column; gap: 2.5px; }.ano-m-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; gap: 6px; padding: 2px 5px; border-radius: 6px; border: 1px solid transparent; }.ano-m-row.is-now { background: rgba(0, 214, 114, 0.09); border-color: rgba(0, 214, 114, 0.38); }.ano-m-lbl { display: inline-flex; align-items: center; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; font-weight: 800; color: #e2e8f0; white-space: nowrap; }.ano-now-tag { font-size: 0.5rem; font-weight: 800; padding: 1px 4px; border-radius: 4px; background: rgba(0, 214, 114, 0.22); border: 1px solid rgba(0, 214, 114, 0.55); color: #00FF7F; }.ano-m-bars { display: flex; flex-direction: column; gap: 2px; min-width: 0; }.ano-m-track { display: grid; grid-template-columns: minmax(0, 1fr) 66px; align-items: center; gap: 6px; }.ano-m-rail { height: 6px; border-radius: 999px; background: #101b2e; overflow: hidden; }.ano-m-fill { height: 100%; border-radius: 999px; }.ano-m-num { font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; font-weight: 700; text-align: right; white-space: nowrap; line-height: 1.1; }.meta-hero { background: linear-gradient(180deg, rgba(255, 214, 0, 0.11) 0%, #07101d 100%); border: 1.5px solid rgba(255, 214, 0, 0.55); border-radius: 11px; padding: 12px 14px; text-align: center; margin-bottom: 9px; }.meta-hero .mh-lbl { color: #FFD600; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; }.meta-hero .mh-val { color: #ffffff; font-size: 2rem; font-weight: 900; line-height: 1.1; margin: 4px 0; }.meta-hero .mh-sub { color: #cbd5e1; font-size: 0.72rem; font-weight: 600; }.baf-grp-hd { font-size: 0.62rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.6px; padding: 5px 0 2px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); margin-top: 4px; }
 
 /* SCROLLBAR FINA EXECUTIVA */::-webkit-scrollbar { width: 6px; height: 6px; }::-webkit-scrollbar-track { background: #060b14; }::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }::-webkit-scrollbar-thumb:hover { background: #334155; }
 
@@ -1769,43 +1769,28 @@ setTimeout(syncSlot, 120);
 setTimeout(syncSlot, 450);
 </script></body></html>"""
 
-# ---------- CARD PLANO VS CARREGADO HOJE (EXPEDIÇÃO DONUT + TURNOS — FILEIRA 2, CENTRO) ----------
-pct_falta_hoje = max(0.0, 100.0 - pct_plano_hoje)
-donut_plano_hoje = svg_donut(
-    [(pct_plano_hoje, "#00D672"), (pct_falta_hoje, "#FF9F1C")],
-    f"{pct_plano_hoje_real:.0f}%", "ating.", size=96, stroke=12,
-    top_color="#00FF7F" if pct_plano_hoje_real >= 85 else "#FFD600"
-)
-turnos_card_rows = ""
-for tc in turnos_recentes_cons[-3:]:
-    ad_tc = tc["aderencia"]
-    c_tc = "#00D672" if ad_tc >= 95 else ("#FFD600" if ad_tc >= 75 else "#E74C3C")
-    sup_txt = f'+{fmt(tc["superavit"])} t' if tc["superavit"] > 0 else f'Meta {fmt(tc["meta"])} t'
-    turnos_card_rows += (
-        f'<div class="plan-turno-box" style="border-left-color:{c_tc};">'
-        f'<div class="plan-turno-top">'
-        f'<span><b style="color:#fff;">Turno {esc(tc["letra"])}</b> <small style="color:#94a3b8;font-family:JetBrains Mono,monospace;">{esc(tc["janela"])}</small></span>'
-        f'<b class="tnum" style="color:{c_tc};">{ad_tc:.1f}%</b></div>'
-        f'<div class="bar" style="--c:{c_tc};height:3.5px;margin:1px 0;"><div style="width:{min(100, ad_tc):.0f}%"></div></div>'
-        f'<div class="plan-turno-sub">'
-        f'<span class="tnum" style="color:#e2e8f0;font-weight:700;">{fmt(tc["real"])} t <small style="color:#94a3b8;">/ {fmt(tc["meta"])} t</small></span>'
-        f'<span style="color:#94a3b8;white-space:nowrap;">{esc(tc["data"][:5])} • {sup_txt}</span>'
-        f'</div></div>'
+# ---------- CARD PLANO VS CARR. HOJE (TABELA PCP BALANÇO EXPEDIÇÃO + BOTÃO PCE — FILEIRA 2, CENTRO) ----------
+pcp_card_rows = ""
+for d_b in sorted(balanco_destinos, key=ordena_dest, reverse=True):
+    if d_b["meta"] <= 0 and d_b["realizado"] <= 0:
+        continue
+    n_b = str(d_b["destino"]).upper()
+    nm_b = "MI / LATAM" if ("MI" in n_b or "LATAM" in n_b) else (
+        f"{n_b.split('-')[0].strip()} - {n_b.split('-')[1].strip()}" if len(n_b.split("-")) >= 2 else n_b
     )
-if not turnos_card_rows:
-    turnos_card_rows = '<div style="color:#64748b;font-size:.7rem;margin:auto 0;text-align:center;">Aguardando consolidado de turnos...</div>'
-
-turnos_mini_strip = ""
-for i_t, t_h in enumerate(tns_hoje):
-    atv_h = (agora_br.hour < 8 and i_t == 0) or (8 <= agora_br.hour < 16 and i_t == 1) or (agora_br.hour >= 16 and i_t == 2)
-    bdr_h = "rgba(0,214,114,0.55)" if atv_h else "rgba(148,163,184,0.16)"
-    c_val = "#00FF7F" if atv_h else ("#e2e8f0" if t_h["v"] > 0 else "#64748b")
-    turnos_mini_strip += (
-        f'<div style="background:#060b14;border:1px solid {bdr_h};border-radius:6px;padding:3px 5px;text-align:center;min-width:0;">'
-        f'<div style="font-size:.54rem;color:#94a3b8;font-weight:700;white-space:nowrap;">{esc(t_h["letra"].replace("Turno ", "T-"))} • {esc(t_h["h"][:3])}</div>'
-        f'<div class="tnum" style="font-size:.66rem;font-weight:800;color:{c_val};white-space:nowrap;">{esc(t_h["s"])}</div>'
-        f'</div>'
+    cor_f = "#00D672" if (d_b["saldo"] <= 0 and d_b["realizado"] > 0) else "#FFD600"
+    cor_a = "#00FF7F" if d_b["atingimento"] >= 100 else ("#38bdf8" if d_b["atingimento"] > 0 else "#64748b")
+    pcp_card_rows += (
+        f'<tr>'
+        f'<td title="{esc(d_b["destino"])}">{esc(nm_b)}</td>'
+        f'<td style="color:#38bdf8;font-weight:700;">{fmt(d_b["meta"])}</td>'
+        f'<td style="color:#00FF7F;font-weight:800;">{fmt(d_b["realizado"])}</td>'
+        f'<td style="color:{cor_f};font-weight:700;">{fmt(d_b["saldo"])}</td>'
+        f'<td style="color:{cor_a};font-weight:800;">{d_b["atingimento"]:.0f}%</td>'
+        f'</tr>'
     )
+if not pcp_card_rows:
+    pcp_card_rows = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:12px;">Sem destinos no balanço ZLE.</td></tr>'
 
 plano_hoje_card = (
     f'<div class="pn" style="border-color:rgba(0,214,114,0.28);">'
@@ -1814,28 +1799,30 @@ plano_hoje_card = (
     f'<input type="radio" name="plan_hoje_grp" id="sw_plan_2">'
     f'<div class="pcp-hd">'
     f'<div class="pcp-hd-t"><span>⚖️</span>Plano vs Carr. Hoje</div>'
-    f'<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">'
-    f'<div class="pcp-sw"><label for="sw_plan_1">Geral</label><label for="sw_plan_2">Turnos</label></div>'
+    f'<div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">'
+    f'<div class="pcp-sw"><label for="sw_plan_1">PCP</label><label for="sw_plan_2">PCE</label></div>'
     f'<a href="#md-exp" style="color:#64748b;text-decoration:none;font-size:.76rem;line-height:1;" title="Abrir Expedição">⤢</a>'
     f'</div></div>'
-    f'<div class="pcp-pane pane-plan-1">'
-    f'<div class="donut-row">'
-    f'{donut_plano_hoje}'
-    f'<div class="donut-leg">'
-    f'<div class="donut-leg-item"><span><i class="dot" style="background:#38bdf8;width:7px;height:7px;"></i>Plano Hoje</span><b style="color:#38bdf8;">{fmt(total_exp_meta)} t</b></div>'
-    f'<div class="donut-leg-item"><span><i class="dot" style="background:#00D672;width:7px;height:7px;"></i>Expedido</span><b style="color:#00FF7F;">{fmt(total_exp_real)} t</b></div>'
-    f'<div class="donut-leg-item"><span><i class="dot" style="background:#FF9F1C;width:7px;height:7px;"></i>Saldo</span><b style="color:#FFD600;">{fmt(total_exp_falta)} t</b></div>'
-    f'<div style="font-size:.57rem;color:#94a3b8;margin-top:2px;">Fonte: Balanço Expedição ZLE</div>'
+    f'<div class="pcp-pane pane-plan-1" style="gap:0;">'
+    f'<div class="pcp-tbl-wrap"><table class="tb-pcp">'
+    f'<thead><tr><th>Destino</th><th>Plano</th><th>Carr.</th><th>Falta</th><th>%</th></tr></thead>'
+    f'<tbody>{pcp_card_rows}</tbody></table></div>'
+    f'<div class="pcp-foot">'
+    f'<div class="pcp-foot-box" style="--c:#38bdf8;"><span>Plano Total</span><b>{fmt(total_exp_meta)} t</b></div>'
+    f'<div class="pcp-foot-box" style="--c:#00FF7F;"><span>Carregado</span><b>{fmt(total_exp_real)} t</b></div>'
+    f'<div class="pcp-foot-box" style="--c:#FFD600;"><span>Pendente</span><b>{fmt(total_exp_falta)} t</b></div>'
     f'</div></div>'
-    f'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;flex-shrink:0;">{turnos_mini_strip}</div>'
-    f'</div>'
-    f'<div class="pcp-pane pane-plan-2" style="justify-content:flex-start;overflow:hidden;">'
-    f'<div style="display:flex;flex-direction:column;gap:5px;flex:1;justify-content:space-evenly;">{turnos_card_rows}</div>'
-    f'</div>'
+    f'<div class="pcp-pane pane-plan-2">'
+    f'<div class="pce-dev-box">'
+    f'<div style="font-size:1.55rem;line-height:1;">🚧</div>'
+    f'<div class="pce-dev-badge">🚧 EM DESENVOLVIMENTO</div>'
+    f'<div style="color:#cbd5e1;font-size:.7rem;font-weight:600;max-width:250px;line-height:1.4;">'
+    f'Grade de programação de expedição (<b style="color:#38bdf8;">PCE</b>) em integração com o SERVIDOR.'
+    f'</div></div></div>'
     f'</div></div>'
 )
 
-# ---------- CARD E MODAL PLANO VS CARREGADO MÊS (FILEIRA 2, DIREITA + #md-mes) ----------
+# ---------- FILEIRA 2, DIREITA (EMPILHADO): PLANO VS CARR. MÊS (TOPO) + PERFIL DE FROTA (BAIXO) ----------
 m_prod_cur = mes_atual_fech["prod"] if mes_atual_fech else prod_hoje_calc
 m_exp_cur = mes_atual_fech["exp"] if mes_atual_fech else vol_hoje
 m_dif_cur = m_exp_cur - m_prod_cur
@@ -1848,57 +1835,75 @@ real_turnos_mes = sum(t["real"] for t in turnos_mes_atual)
 ader_turnos_mes = (real_turnos_mes / meta_turnos_mes * 100.0) if meta_turnos_mes > 0 else 0.0
 
 mes_card_corpo = (
-    f'<div class="spread-rows" style="gap:4px;">'
+    f'<div style="display:flex;flex-direction:column;justify-content:space-between;flex:1;min-height:0;gap:5px;">'
+    f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">'
     f'<div class="mes-bar-row">'
-    f'<div class="mes-bar-top"><span style="color:#00D672;">🏭 Prod.</span><b class="tnum" style="color:#fff;">{fmt(m_prod_cur)} t</b></div>'
+    f'<div class="mes-bar-top"><span style="color:#00D672;">🏭 Produção</span><b class="tnum" style="color:#fff;">{fmt(m_prod_cur)} t</b></div>'
     f'<div class="bar" style="--c:#00D672;height:4.5px;margin:0;"><div style="width:{m_prod_cur/m_max_cur*100:.1f}%"></div></div>'
     f'</div>'
     f'<div class="mes-bar-row">'
-    f'<div class="mes-bar-top"><span style="color:#38bdf8;">🚚 Exped.</span><b class="tnum" style="color:#fff;">{fmt(m_exp_cur)} t</b></div>'
+    f'<div class="mes-bar-top"><span style="color:#38bdf8;">🚚 Expedição</span><b class="tnum" style="color:#fff;">{fmt(m_exp_cur)} t</b></div>'
     f'<div class="bar" style="--c:#38bdf8;height:4.5px;margin:0;"><div style="width:{m_exp_cur/m_max_cur*100:.1f}%"></div></div>'
-    f'</div>'
-    f'<div class="row"><span>⚖️ Saldo</span><b style="color:{m_cor_dif};">{m_sinal_dif}{fmt(abs(m_dif_cur))} t</b></div>'
-    f'<div class="row"><span>⏱️ Aderência</span><b style="color:#00FF7F;">{ader_turnos_mes:.1f}%</b></div>'
-    f'</div>'
+    f'</div></div>'
+    f'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#060b14;border:1px solid rgba(148,163,184,0.14);border-radius:7px;padding:4px 8px;font-size:.66rem;">'
+    f'<span>⚖️ Saldo: <b class="tnum" style="color:{m_cor_dif};">{m_sinal_dif}{fmt(abs(m_dif_cur))} t</b></span>'
+    f'<span>⏱️ Aderência: <b class="tnum" style="color:#00FF7F;">{ader_turnos_mes:.1f}%</b></span>'
+    f'</div></div>'
 )
 mes_tile = tile("md-mes", "Plano vs Carr. Mês", "📈", mes_card_corpo, "rgba(0, 214, 114, 0.24)", extra_hd=f'<small style="margin-left:auto;color:#94a3b8;">{lbl_mes_atual}</small>')
 
-# ---------- CARD 3B E MODAL PERFIL DE FROTA MÊS (#md-carretas-mes) ----------
+# ---------- CARD INFERIOR HORIZONTAL E MODAL PERFIL DE FROTA MÊS (#md-carretas-mes) ----------
+base_ident_frota = max(tot_gran_mes + tot_sider_mes, 1)
+pct_gran_rel = (tot_gran_mes / base_ident_frota) * 100.0 if (tot_gran_mes + tot_sider_mes) > 0 else 0.0
+pct_sider_rel = (tot_sider_mes / base_ident_frota) * 100.0 if (tot_gran_mes + tot_sider_mes) > 0 else 0.0
+n_dias_op_mes = max(1, len(carretas_por_dia))
+n_turnos_op_mes = max(1, sum(1 for t in turnos_mes_atual if t["carretas"] > 0 or t["real"] > 0))
+veic_por_dia = tot_carr_mes / n_dias_op_mes
+veic_por_hora = tot_carr_mes / (n_turnos_op_mes * 8.0)
+
 donut_frota_mes = svg_donut(
-    [(pct_sider_mes, "#38bdf8"), (pct_gran_mes, "#00D672"), (pct_ni_mes, "#64748b")],
-    f"{tot_carr_mes}", "carretas", size=88, stroke=11, top_color="#ffffff"
+    [(pct_gran_rel, "#00D672"), (pct_sider_rel, "#FFD600")],
+    f"{pct_gran_rel:.0f}%", "Gran.", size=68, stroke=10, top_color="#00FF7F"
 )
+ni_disc = f' <small style="color:#64748b;font-weight:600;">(N/I: {tot_ni_mes})</small>' if tot_ni_mes > 0 else ""
 frota_mes_corpo = (
-    f'<div style="display:flex;flex-direction:column;align-items:center;justify-content:space-between;flex:1;min-height:0;gap:4px;">'
-    f'{donut_frota_mes}'
-    f'<div style="width:100%;display:flex;flex-direction:column;gap:2px;">'
-    f'<div class="donut-leg-item"><span><i class="dot" style="background:#38bdf8;width:6px;height:6px;"></i>Grade Baixa</span><b style="color:#38bdf8;">{pct_sider_mes:.0f}% <small style="color:#94a3b8;font-weight:600;">({tot_sider_mes})</small></b></div>'
-    f'<div class="donut-leg-item"><span><i class="dot" style="background:#00D672;width:6px;height:6px;"></i>Graneleiro</span><b style="color:#00FF7F;">{pct_gran_mes:.0f}% <small style="color:#94a3b8;font-weight:600;">({tot_gran_mes})</small></b></div>'
-    + (f'<div class="donut-leg-item"><span><i class="dot" style="background:#64748b;width:6px;height:6px;"></i>N/I</span><b style="color:#94a3b8;">{pct_ni_mes:.0f}% <small>({tot_ni_mes})</small></b></div>' if tot_ni_mes > 0 else "")
-    + f'</div></div>'
+    f'<div style="display:flex;flex-direction:column;justify-content:space-between;flex:1;min-height:0;gap:4px;">'
+    f'<div style="display:flex;align-items:center;gap:9px;flex:1;min-height:0;">'
+    f'<div style="filter:drop-shadow(0 3px 8px rgba(0,214,114,0.22));flex-shrink:0;">{donut_frota_mes}</div>'
+    f'<div class="frota-tot-box">'
+    f'<div class="donut-leg-item"><span><i class="dot" style="background:#00D672;width:6px;height:6px;"></i>Graneleiro</span><b style="color:#00FF7F;">{tot_gran_mes} <small style="color:#94a3b8;font-weight:600;">({pct_gran_rel:.0f}%)</small></b></div>'
+    f'<div class="donut-leg-item"><span><i class="dot" style="background:#FFD600;width:6px;height:6px;"></i>Grade Baixa</span><b style="color:#FFD600;">{tot_sider_mes} <small style="color:#94a3b8;font-weight:600;">({pct_sider_rel:.0f}%)</small></b></div>'
+    f'<div class="donut-leg-item" style="border-top:1px dashed rgba(148,163,184,0.14);padding-top:2px;"><span>Total Mês</span><b style="color:#fff;">{tot_carr_mes}{ni_disc}</b></div>'
+    f'</div></div>'
+    f'<div class="frota-foot">'
+    f'<span>📊 <b class="tnum" style="color:#e2e8f0;">{fmt(veic_por_dia, 1)}</b> veíc/dia</span>'
+    f'<span>⏱️ <b class="tnum" style="color:#38bdf8;">{fmt(veic_por_hora, 1)}</b> veíc/hora</span>'
+    f'</div></div>'
 )
-frota_mes_tile = tile("md-carretas-mes", "Perfil de Frota", "🚛", frota_mes_corpo, "rgba(56, 189, 248, 0.26)", extra_hd=f'<small style="margin-left:auto;color:#94a3b8;">{lbl_mes_atual}</small>')
+frota_mes_tile = tile("md-carretas-mes", "Perfil de Frota (Mês)", "🚛", frota_mes_corpo, "rgba(56, 189, 248, 0.26)", extra_hd=f'<small style="margin-left:auto;color:#94a3b8;">{lbl_mes_atual}</small>')
 
 linhas_carretas_dia = ""
 barras_carretas_dia = ""
 for d_c in reversed(carretas_por_dia):
+    b_id = max(d_c["graneleiro"] + d_c["sider"], 1)
+    ps_rel = (d_c["sider"] / b_id) * 100.0 if (d_c["graneleiro"] + d_c["sider"]) > 0 else 0.0
+    pg_rel = (d_c["graneleiro"] / b_id) * 100.0 if (d_c["graneleiro"] + d_c["sider"]) > 0 else 0.0
     linhas_carretas_dia += (
         f'<tr>'
         f'<td class="mono"><b>{esc(d_c["data"])}</b></td>'
         f'<td style="color:#fff;font-weight:800;">{d_c["total"]}</td>'
-        f'<td style="color:#38bdf8;font-weight:700;">{d_c["sider"]} <small style="color:#94a3b8;">({d_c["pct_sider"]:.1f}%)</small></td>'
-        f'<td style="color:#00D672;font-weight:700;">{d_c["graneleiro"]} <small style="color:#94a3b8;">({d_c["pct_gran"]:.1f}%)</small></td>'
-        f'<td style="color:#94a3b8;">{d_c["ni"]} <small>({d_c["pct_ni"]:.1f}%)</small></td>'
-        f'<td style="color:#FFD600;font-weight:700;">{fmt(d_c["real"])} t</td>'
+        f'<td style="color:#00D672;font-weight:700;">{d_c["graneleiro"]} <small style="color:#94a3b8;">({pg_rel:.1f}%)</small></td>'
+        f'<td style="color:#FFD600;font-weight:700;">{d_c["sider"]} <small style="color:#94a3b8;">({ps_rel:.1f}%)</small></td>'
+        f'<td style="color:#94a3b8;">{d_c["ni"]}</td>'
+        f'<td style="color:#38bdf8;font-weight:700;">{fmt(d_c["real"])} t</td>'
         f'</tr>'
     )
     barras_carretas_dia += (
         f'<div class="ano-m-row" style="grid-template-columns:76px minmax(0,1fr) 74px;">'
         f'<div class="ano-m-lbl">{esc(d_c["data"][:5])}</div>'
         f'<div style="height:10px;border-radius:999px;background:#101b2e;overflow:hidden;display:flex;">'
-        f'<div style="width:{d_c["pct_sider"]:.1f}%;background:#38bdf8;height:100%;" title="Grade Baixa: {d_c["pct_sider"]:.1f}%"></div>'
-        f'<div style="width:{d_c["pct_gran"]:.1f}%;background:#00D672;height:100%;" title="Graneleiro: {d_c["pct_gran"]:.1f}%"></div>'
-        f'<div style="width:{d_c["pct_ni"]:.1f}%;background:#64748b;height:100%;" title="N/I: {d_c["pct_ni"]:.1f}%"></div>'
+        f'<div style="width:{pg_rel:.1f}%;background:#00D672;height:100%;" title="Graneleiro: {pg_rel:.1f}%"></div>'
+        f'<div style="width:{ps_rel:.1f}%;background:#FFD600;height:100%;" title="Grade Baixa: {ps_rel:.1f}%"></div>'
         f'</div>'
         f'<div class="ano-m-num" style="color:#e2e8f0;">{d_c["total"]} carr.</div>'
         f'</div>'
@@ -1909,18 +1914,18 @@ if not linhas_carretas_dia:
 
 carretas_mes_modal_html = (
     f'<div class="cols" style="margin-bottom:10px;">'
-    f'<div class="mini"><div class="a">Total Carretas ({lbl_mes_atual})</div><div class="b">{fmt(tot_carr_mes)}</div></div>'
-    f'<div class="mini" style="border-color:rgba(56,189,248,0.45);"><div class="a" style="color:#38bdf8;">Grade Baixa / Sider</div><div class="b" style="color:#38bdf8;">{pct_sider_mes:.1f}% <small style="font-size:.66rem;color:#94a3b8;">({tot_sider_mes})</small></div></div>'
-    f'<div class="mini" style="border-color:rgba(0,214,114,0.45);"><div class="a" style="color:#00D672;">Graneleiro</div><div class="b" style="color:#00D672;">{pct_gran_mes:.1f}% <small style="font-size:.66rem;color:#94a3b8;">({tot_gran_mes})</small></div></div>'
-    f'<div class="mini" style="border-color:rgba(148,163,184,0.35);"><div class="a" style="color:#94a3b8;">Não Identificado (N/I)</div><div class="b" style="color:#cbd5e1;">{pct_ni_mes:.1f}% <small style="font-size:.66rem;color:#94a3b8;">({tot_ni_mes})</small></div></div>'
+    f'<div class="mini"><div class="a">Total Carretas ({lbl_mes_atual})</div><div class="b">{fmt(tot_carr_mes)}</div><div style="font-size:.6rem;color:#94a3b8;">{fmt(veic_por_dia,1)}/dia • {fmt(veic_por_hora,1)}/h</div></div>'
+    f'<div class="mini" style="border-color:rgba(0,214,114,0.45);"><div class="a" style="color:#00D672;">Graneleiro</div><div class="b" style="color:#00D672;">{pct_gran_rel:.1f}% <small style="font-size:.66rem;color:#94a3b8;">({tot_gran_mes})</small></div></div>'
+    f'<div class="mini" style="border-color:rgba(255,214,0,0.45);"><div class="a" style="color:#FFD600;">Grade Baixa / Sider</div><div class="b" style="color:#FFD600;">{pct_sider_rel:.1f}% <small style="font-size:.66rem;color:#94a3b8;">({tot_sider_mes})</small></div></div>'
+    f'<div class="mini" style="border-color:rgba(148,163,184,0.35);"><div class="a" style="color:#94a3b8;">Não Identificado (N/I)</div><div class="b" style="color:#cbd5e1;">{tot_ni_mes}</div></div>'
     f'</div>'
     f'<div class="ano-card" style="margin-bottom:10px;">'
-    f'<div class="sec-lbl" style="border-color:#38bdf8;margin-top:0;"><span>📊 Proporção Diária (Grade Baixa vs Graneleiro)</span>'
-    f'<span class="ewm-leg"><span><i class="dot" style="background:#38bdf8;"></i>Grade Baixa</span><span><i class="dot" style="background:#00D672;"></i>Graneleiro</span><span><i class="dot" style="background:#64748b;"></i>N/I</span></span></div>'
+    f'<div class="sec-lbl" style="border-color:#00D672;margin-top:0;"><span>📊 Proporção Diária (Graneleiro vs Grade Baixa)</span>'
+    f'<span class="ewm-leg"><span><i class="dot" style="background:#00D672;"></i>Graneleiro</span><span><i class="dot" style="background:#FFD600;"></i>Grade Baixa / Sider</span></span></div>'
     f'<div class="ano-bar-list">{barras_carretas_dia}</div>'
     f'</div>'
-    f'<div class="sec-lbl" style="border-color:#00D672;"><span>📅 Detalhamento Dia a Dia ({lbl_mes_atual})</span><span style="color:#94a3b8;font-size:.64rem;">{len(carretas_por_dia)} dias</span></div>'
-    f'<div class="scroll" style="max-height:34vh;"><table class="tb"><tr><th>Data</th><th>Total Carretas</th><th>Grade Baixa (Sider)</th><th>Graneleiro</th><th>N/I</th><th>Expedido (t)</th></tr>{linhas_carretas_dia}</table></div>'
+    f'<div class="sec-lbl" style="border-color:#38bdf8;"><span>📅 Detalhamento Dia a Dia ({lbl_mes_atual})</span><span style="color:#94a3b8;font-size:.64rem;">{len(carretas_por_dia)} dias</span></div>'
+    f'<div class="scroll" style="max-height:34vh;"><table class="tb"><tr><th>Data</th><th>Total Carretas</th><th>Graneleiro</th><th>Grade Baixa (Sider)</th><th>N/I</th><th>Expedido (t)</th></tr>{linhas_carretas_dia}</table></div>'
 )
 
 # Modal #md-mes (Detalhamento por Turno — Consolidado_Turnos)
@@ -2740,6 +2745,8 @@ else:
 leg_ano_html = '<span class="ewm-leg"><span><i class="dot" style="background:#00D672;width:7px;height:7px;"></i>Produção</span><span><i class="dot" style="background:#38bdf8;width:7px;height:7px;"></i>Expedição</span></span>'
 sinal_saldo_ano = "+" if exp_supera else "-"
 sub_saldo_ano = "Expedição Superando" if exp_supera else "Produção Superando"
+est_excedente_ano = forcar_par(max(0.0, estoque_total - meta_est_ano))
+cor_exc_ano = "#FF9F1C" if est_excedente_ano > 0 else "#00D672"
 
 ano_html = (
     f'<div class="ano-kpi-5">'
@@ -2747,28 +2754,20 @@ ano_html = (
     f'<div class="ano-kpi" style="--c:#00D672;"><div class="ak-l" style="color:#00D672;">🏭 Produção Anual</div><div class="ak-v tnum">{fmt(pa_at)} t</div><div class="ak-s">Proj. 31/12: <b class="tnum" style="color:#00D672;">{fmt(ppf)} t</b></div></div>'
     f'<div class="ano-kpi" style="--c:{cv};"><div class="ak-l" style="color:{cv};">⚖️ Saldo / Variação</div><div class="ak-v tnum" style="color:{cv};">{sinal_saldo_ano}{fmt(df_pc)} t</div><div class="ak-s" style="color:{cv};">{sub_saldo_ano}</div></div>'
     f'<div class="ano-kpi" style="--c:#a78bfa;"><div class="ak-l" style="color:#a78bfa;">📦 Estoque Meta (31/12)</div><div class="ak-v tnum" style="color:#a78bfa;">{fmt(meta_est_ano)} t</div><div class="ak-s">Atual: <b class="tnum" style="color:#e2e8f0;">{fmt(estoque_total)} t</b></div></div>'
-    f'<div class="ano-kpi" style="--c:#FFD600;"><div class="ak-l" style="color:#FFD600;">📅 Dias Faltantes</div><div class="ak-v tnum" style="color:#FFD600;">{d_res} dias</div><div class="ak-s">{n_ter_sab} Ter–Sáb • {n_seg} Seg • {n_dom} Dom</div></div>'
+    f'<div class="ano-kpi" style="--c:#FFD600;"><div class="ak-l" style="color:#FFD600;">📅 Dias Faltantes</div><div class="ak-v tnum" style="color:#FFD600;">{d_res} dias</div><div class="ak-s">Até 31/12/{hoje_date.year}</div></div>'
     f'</div>'
     f'<div class="ano-split-meta">'
     f'<div class="ano-card"><div class="sec-lbl" style="border-color:#00D672;margin-top:0;"><span>📊 Comparativo Mês a Mês ({hoje_date.year})</span>{leg_ano_html}</div>{grafico_mes_ano_html}</div>'
-    f'<div class="ano-card" style="justify-content:space-between;">'
-    f'<div>'
-    f'<div class="sec-lbl" style="border-color:#FFD600;margin-top:0;"><span>🎯 Meta Diária Necessária até 31/12</span></div>'
-    f'<div class="meta-hero">'
-    f'<div class="mh-lbl">Meta Operacional — Terça a Sábado</div>'
+    f'<div class="ano-card" style="justify-content:center;gap:12px;">'
+    f'<div class="meta-hero" style="margin-bottom:0;">'
+    f'<div class="mh-lbl">🎯 Meta Diária Necessária (Ter–Sáb)</div>'
     f'<div class="mh-val tnum">{fmt(meta_ter_sab)} <span style="font-size:1rem;color:#FFD600;">t/dia</span></div>'
-    f'<div class="mh-sub">Distribuído em <b class="tnum" style="color:#fff;">{n_ter_sab} dias</b> úteis (Terça a Sábado)</div>'
+    f'<div class="mh-sub">Ritmo operacional em <b class="tnum" style="color:#fff;">{n_ter_sab} dias</b> (Terça a Sábado)</div>'
     f'</div>'
-    f'<div class="cols" style="margin-bottom:9px;">'
-    f'<div class="mini" style="border-color:rgba(255,159,28,0.45);"><div class="a" style="color:#FF9F1C;">Domingos ({n_dom}d)</div><div class="b tnum" style="color:#FF9F1C;font-size:1.05rem;">Máx. 3.500 t</div><div style="font-size:.6rem;color:#94a3b8;">Total: {fmt(n_dom * 3500)} t</div></div>'
-    f'<div class="mini" style="border-color:rgba(56,189,248,0.45);"><div class="a" style="color:#38bdf8;">Segundas ({n_seg}d)</div><div class="b tnum" style="color:#38bdf8;font-size:1.05rem;">Máx. 4.500 t</div><div style="font-size:.6rem;color:#94a3b8;">Total: {fmt(n_seg * 4500)} t</div></div>'
-    f'</div></div>'
-    f'<div style="background:#09101c;border:1px solid rgba(148,163,184,0.16);border-radius:10px;padding:9px 11px;">'
-    f'<div class="row"><span>📦 Estoque Atual + Prod. ({d_res}d × 5.200)</span><b class="tnum">{fmt(forcar_par(estoque_total + d_res * 5200.0))} t</b></div>'
-    f'<div class="row"><span>🎯 Volume Total a Expedir (Meta {fmt(meta_est_ano)} t)</span><b class="tnum" style="color:#38bdf8;">{fmt(forcar_par(vol_total_expedir))} t</b></div>'
-    f'<div class="row"><span>📉 Absorvido em Domingos + Segundas</span><b class="tnum" style="color:#FF9F1C;">− {fmt(forcar_par(cap_dom_seg))} t</b></div>'
-    f'<div class="row"><span>🚚 Saldo p/ Terça a Sábado ({n_ter_sab}d)</span><b class="tnum" style="color:#00FF7F;">{fmt(forcar_par(vol_rest_ter_sab))} t</b></div>'
-    f'<div class="row"><span>📐 Média Linear Referência ({d_res}d)</span><b class="tnum" style="color:#94a3b8;">{fmt(mdc)} t/dia</b></div>'
+    f'<div class="mini" style="border-color:{cor_exc_ano};background:rgba(6,11,20,0.92);padding:12px 13px;text-align:center;">'
+    f'<div class="a" style="color:{cor_exc_ano};">📦 Estoque Excedente a Reduzir</div>'
+    f'<div class="b tnum" style="color:{cor_exc_ano};font-size:1.55rem;margin:4px 0;">{fmt(est_excedente_ano)} <small style="font-size:.82rem;color:#94a3b8;">t</small></div>'
+    f'<div style="font-size:.66rem;color:#94a3b8;">Atual <b class="tnum" style="color:#e2e8f0;">{fmt(estoque_total)} t</b> → Meta <b class="tnum" style="color:#a78bfa;">{fmt(meta_est_ano)} t</b></div>'
     f'</div></div></div>'
 )
 
@@ -2874,46 +2873,71 @@ kpis_c = (
     ktile("md-ano", "Meta Anual", "🎯", fmt(ca_at), "t", f"Ter–Sáb: {fmt(meta_ter_sab)} t/d • Meta: {fmt(meta_est_ano)} t", "#FFD600", pct_meta_ano)
 )
 
-# FILEIRA 2 (MEIO — Evolução Operacional | Plano vs Carregado Hoje (Donut) | Plano vs Carregado Mês | Perfil de Frota)
+# FILEIRA 2 (MEIO — 3 COLUNAS: Evolução Operacional | Plano vs Carr. Hoje PCP/PCE | [Empilhado] Plano Mês + Perfil Frota)
 evol_slot = '<div class="pn" id="evol-slot" style="border-color:rgba(0,214,114,0.22);padding:0;"></div>'
+col3_r3_stack = f'<div class="stack-2">{mes_tile}{frota_mes_tile}</div>'
 
-# FILEIRA 3 (RODAPÉ — 5 CARDS: Pessoal | Bafômetro | [MANUTENÇÃO] Disponib. Equip. | Preventiva & Insp. | Consumo de GLP)
-pessoal_card = (
-    f'<div class="pn" style="border-color:rgba(148,163,184,0.24);">'
-    f'<div class="pn-t"><span>👥</span><span class="pn-ttl">Pessoal</span></div>'
-    f'<div class="pce-dev-box">'
-    f'<div style="font-size:1.35rem;line-height:1;">🚧</div>'
-    f'<div class="pce-dev-badge">EM DESENVOLVIMENTO</div>'
-    f'<div style="color:#94a3b8;font-size:.64rem;font-weight:600;line-height:1.35;">Gestão de efetivo e escalas em integração com o servidor.</div>'
-    f'</div></div>'
-)
-
+# FILEIRA 3 (RODAPÉ — 4 COLUNAS: [Empilhado] Bafômetro + Faltas no Turno | [MANUTENÇÃO] Disponib. Equip. | Preventiva & Insp. | Consumo de GLP)
 baf_card_corpo = (
-    f'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;">'
-    f'<div class="big tnum" style="margin:0;color:{cor_baf};">{conf_baf:.0f}% <span>conf.</span></div>'
-    f'{pill(f"TURNO {turno_op_letra}", "#00FF7F" if not turno_op_folga else "#FF9F1C")}'
-    f'</div>'
-    f'<div class="bar" style="--c:{cor_baf};height:4.5px;margin:3px 0;"><div style="width:{conf_baf:.0f}%"></div></div>'
-    f'<div class="spread-rows">'
-    f'<div class="row"><span>🕒 Auditados</span><b>{total_baf} colab.</b></div>'
-    f'<div class="row"><span>🚨 Pendentes</span><b style="color:{"#E74C3C" if lst_pend else "#00D672"};">{len(lst_pend)}</b></div>'
-    f'<div class="row"><span>🔄 Trocas / Ok</span><b><span style="color:#38bdf8;">{len(lst_troca)}</span> / <span style="color:#00D672;">{len(lst_ok)}</span></b></div>'
+    f'<div style="display:flex;flex-direction:column;justify-content:space-between;flex:1;min-height:0;gap:3px;">'
+    f'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">'
+    f'<div style="display:flex;align-items:baseline;gap:5px;">'
+    f'<div class="big tnum" style="margin:0;color:{cor_baf};">{conf_baf:.0f}%</div>'
+    f'<span style="font-size:.6rem;color:#94a3b8;font-weight:700;">conf.</span></div>'
+    f'<div style="display:flex;align-items:center;gap:8px;font-size:.66rem;color:#cbd5e1;">'
+    f'<span>Audit: <b class="tnum" style="color:#fff;">{total_baf}</b></span>'
+    f'<span>Pend: <b class="tnum" style="color:{"#E74C3C" if lst_pend else "#00D672"};">{len(lst_pend)}</b></span>'
+    f'</div></div>'
+    f'<div class="bar" style="--c:{cor_baf};height:4.5px;margin:0;"><div style="width:{conf_baf:.0f}%"></div></div>'
     f'</div>'
 )
-baf_tile = tile("md-baf", "Bafômetro", "🩺", baf_card_corpo, cor_baf)
+baf_tile = tile("md-baf", "Bafômetro", "🩺", baf_card_corpo, cor_baf, extra_hd=f'<span style="margin-left:auto;">{pill(f"TURNO {turno_op_letra}", "#00FF7F" if not turno_op_folga else "#FF9F1C")}</span>')
 
-emp_off_tags = ", ".join(e["tag"].replace("90-", "") for e in emp_offline[:2]) if emp_offline else "Todas ok"
+qtd_escalados = total_baf
+qtd_faltas = len(lst_pend)
+qtd_presentes = max(0, qtd_escalados - qtd_faltas)
+cor_faltas = "#E74C3C" if qtd_faltas > 0 else "#00D672"
+badge_faltas_txt = f"{qtd_faltas} {'FALTA' if qtd_faltas == 1 else 'FALTAS'}" if qtd_faltas > 0 else "0 FALTAS — EQUIPE COMPLETA"
+badge_faltas_bg = "rgba(231,76,60,0.18)" if qtd_faltas > 0 else "rgba(0,214,114,0.16)"
+if qtd_faltas > 0:
+    def _nome_curto(nm_full: str) -> str:
+        pts = [w for w in str(nm_full).strip().split() if w]
+        if len(pts) <= 2:
+            return " ".join(pts)
+        if pts[1].upper() in ("DE", "DA", "DO", "DOS", "DAS", "E") and len(pts) >= 3:
+            return f"{pts[0]} {pts[1]} {pts[2]}"
+        return f"{pts[0]} {pts[1]}"
+    nomes_falt = ", ".join(_nome_curto(p["nome"]) for p in lst_pend[:2])
+    if qtd_faltas > 2:
+        nomes_falt += f" (+{qtd_faltas - 2})"
+    sub_faltas_html = f'<div style="font-size:.62rem;color:#fca5a5;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{esc(", ".join(p["nome"] for p in lst_pend))}">⚠️ {esc(nomes_falt)}</div>'
+else:
+    sub_faltas_html = '<div style="font-size:.62rem;color:#6ee7b7;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✅ Efetivo completo em operação</div>'
+
+faltas_card_corpo = (
+    f'<div style="display:flex;flex-direction:column;justify-content:space-between;flex:1;min-height:0;gap:3px;">'
+    f'<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">'
+    f'<div class="big tnum" style="margin:0;color:#fff;">{qtd_presentes} <span style="color:#94a3b8;font-size:.76rem;">/ {qtd_escalados}</span></div>'
+    f'<span class="prev-badge" style="color:{cor_faltas};background:{badge_faltas_bg};font-size:.55rem;padding:2px 6px;">{badge_faltas_txt}</span>'
+    f'</div>'
+    f'{sub_faltas_html}'
+    f'</div>'
+)
+faltas_tile = tile("md-baf", "Faltas no Turno", "👥", faltas_card_corpo, cor_faltas)
+col1_r4_stack = f'<div class="stack-2">{baf_tile}{faltas_tile}</div>'
+
+emp_off_tags = ", ".join(e["tag"].replace("90-", "") for e in emp_offline[:3]) if emp_offline else "Todas ok"
 frota_card_corpo = (
-    f'<div class="big tnum" style="color:#FF9F1C;">{disp_frota:.0f}% <span>emp. ({total_emp_on}/{total_emp})</span></div>'
+    f'<div class="big tnum" style="color:#FF9F1C;">{disp_frota:.0f}% <span>empilhadeiras ({total_emp_on}/{total_emp})</span></div>'
     f'<div class="bar" style="--c:#FF9F1C;height:4.5px;margin:2px 0 3px 0;"><div style="width:{disp_frota:.0f}%"></div></div>'
     f'<div class="spread-rows">'
-    f'<div class="row"><span>🟢 Emp. Online</span><b style="color:#00D672;">{total_emp_on} / {total_emp}</b></div>'
+    f'<div class="row"><span>🟢 Empilhadeiras Online</span><b style="color:#00D672;">{total_emp_on} / {total_emp}</b></div>'
     f'<div class="row"><span>🔴 Indisponíveis</span><b style="color:{"#E74C3C" if total_emp_off else "#00D672"};">{total_emp_off} ({esc(emp_off_tags)})</b></div>'
-    f'<div class="row"><span>📦 Frota Total</span><b>{total_online} / {total_frota}</b></div>'
+    f'<div class="row"><span>📦 Frota Total Ativa</span><b>{total_online} / {total_frota} equip.</b></div>'
     f'</div>'
 )
-frota_tile = tile("md-frota", "Disponib. Equip.", "🚜", frota_card_corpo, manut=True)
-prev_tile = tile("md-prev", "Preventiva & Insp.", "🔧", prev_card_corpo, manut=True)
+frota_tile = tile("md-frota", "Disponib. Equipamentos", "🚜", frota_card_corpo, manut=True)
+prev_tile = tile("md-prev", "Preventiva & Inspeção", "🔧", prev_card_corpo, manut=True)
 glp_tile = tile("md-glp", "Consumo de GLP", "⛽", glp_card_corpo, manut=True)
 
 # MODAIS EXECUTIVOS
@@ -2925,7 +2949,7 @@ modais = (
     modal("md-patio", "Pátio da Fábrica & Cobertura", "🏭", patio_resumo + patio_html, "rgba(56, 169, 255, 0.40)", txt_pat, sec_id="sec-patio", box_cls="md-wide-std") +
     modal("md-mes", f"Plano vs Carregado Mês ({lbl_mes_atual})", "📈", mes_modal_html, "rgba(0, 214, 114, 0.42)", sec_id="sec-mes", box_cls="md-wide-std") +
     modal("md-carretas-mes", f"Perfil de Frota — Carretas ({lbl_mes_atual})", "🚛", carretas_mes_modal_html, "rgba(56, 189, 248, 0.42)", sec_id="sec-carretas", box_cls="md-wide-std") +
-    modal("md-baf", "Auditoria Bafômetro (H&S)", "🩺", baf_html, cor_baf, txt_baf, sec_id="sec-baf", box_cls="md-wide-std") +
+    modal("md-baf", "Auditoria Bafômetro & Faltas (H&S)", "🩺", baf_html, cor_baf, txt_baf, sec_id="sec-baf", box_cls="md-wide-std") +
     modal("md-frota", "Disponibilidade de Equipamentos", "🚜", fr_html, "rgba(255, 159, 28, 0.50)", txt_prev, sec_id="sec-frota", box_cls="md-wide-std", manut=True) +
     modal("md-prev", "Gestão de Preventiva & Inspeção", "🔧", prev_modal_html, "rgba(255, 159, 28, 0.50)", txt_base_prev, sec_id="sec-prev", manut=True) +
     modal("md-glp", "Consumo de GLP — Frota", "⛽", glp_modal_html, "rgba(255, 159, 28, 0.50)", esc(glp_atual["mes"]), sec_id="sec-glp", box_cls="md-wide-ano", manut=True) +
@@ -2950,8 +2974,8 @@ render_html(f"""
   <main class="dash">
     {header_c}
     <section class="r2">{kpis_c}</section>
-    <section class="r3">{evol_slot}{plano_hoje_card}{mes_tile}{frota_mes_tile}</section>
-    <section class="r4">{pessoal_card}{baf_tile}{frota_tile}{prev_tile}{glp_tile}</section>
+    <section class="r3">{evol_slot}{plano_hoje_card}{col3_r3_stack}</section>
+    <section class="r4">{col1_r4_stack}{frota_tile}{prev_tile}{glp_tile}</section>
   </main>
 </div>
 {modais}
